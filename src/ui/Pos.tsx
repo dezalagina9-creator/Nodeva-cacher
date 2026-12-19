@@ -1,0 +1,73 @@
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { addProduct, totals, applyPromos, settle, fmt, toMinor, isValid, initScan, acceptScan, setQty, buildSale, shiftReport, type Cart, type Product, type Payment, type Method } from '../core';
+import { addOutbox, deviceId, nextSeq, getShift, setShift, localProducts, refreshProducts, syncNow, pendingCount } from './store';
+import { put, all } from './db';
+import type { Ctx } from './session';
+
+const METHODS: [Method, string][] = [['cash', 'نقدي'], ['card', 'كارت'], ['wallet', 'محفظة']];
+export default function Pos({ ctx }: { ctx: Ctx }) {
+  const branchId = ctx.profile.branch_ids?.[0] || ctx.branches[0]?.id || '';
+  const [products, setProducts] = useState<Product[]>([]); const [cart, setCart] = useState<Cart>({ lines: [] });
+  const [code, setCode] = useState(''); const [msg, setMsg] = useState(''); const [pending, setPending] = useState(0);
+  const [pays, setPays] = useState<Payment[]>([]); const [method, setMethod] = useState<Method>('cash'); const [amt, setAmt] = useState('');
+  const [isReturn, setIsReturn] = useState(false); const [shift, setShiftState] = useState<{ id: string; seq: number; opening: number; branchId: string } | null>(null);
+  const [opening, setOpening] = useState(''); const [counted, setCounted] = useState(''); const [closing, setClosing] = useState(false);
+  const scan = useRef(initScan()); const inp = useRef<HTMLInputElement>(null);
+  const [held, setHeld] = useState<Cart[]>([]);
+
+  const reload = async () => { setProducts(await localProducts()); setPending(await pendingCount()); setShiftState(await getShift()); };
+  useEffect(() => { reload(); if (navigator.onLine) refreshProducts().then(reload).catch(() => setMsg('تعذّر تحديث المنتجات، شغّال بآخر نسخة محفوظة')); }, []);
+  const byCode = useMemo(() => { const m = new Map<string, Product>(); products.forEach((p) => p.barcodes.forEach((b) => m.set(b, p))); return m; }, [products]);
+  const priced = useMemo(() => applyPromos(cart, []), [cart]);
+  const t = totals(priced); const paid = pays.reduce((s, p) => s + p.amount, 0); const st = settle(t.total, amt ? [...pays, { method, amount: toMinor(amt) }] : pays);
+
+  const onScan = (raw: string) => {
+    if (!shift) { setMsg('افتح الوردية الأول'); return; }
+    const r = acceptScan(scan.current, raw, Date.now(), { debounceMs: 800, multiItemRapid: true }); if (!r.ok) return; scan.current = r.next;
+    const p = byCode.get(raw.trim()); if (!p) { setMsg((isValid(raw) ? 'باركود غير مسجّل: ' : 'باركود غير صالح: ') + raw); return; }
+    setMsg(''); setCart((c) => addProduct(c, p));
+  };
+  const openShift = async () => {
+    if (!branchId) { setMsg('مفيش فرع متربط بحسابك'); return; }
+    const id = crypto.randomUUID(); const seq = (await all<any>('kv')).filter((x) => String(x.k).startsWith('seq:')).length + 1;
+    const o = toMinor(opening || 0); await setShift({ id, seq, opening: o, branchId });
+    await addOutbox({ id: 'so-' + id, table: 'shift_open', op: 'upsert', createdAt: Date.now(), payload: { id, tenant_id: ctx.profile.tenant_id, branch_id: branchId, cashier_id: ctx.profile.user_id, device_id: await deviceId(), opening_cash: o } });
+    setOpening(''); await reload();
+  };
+  const addPay = () => { const a = toMinor(amt || 0); if (a <= 0) return; setPays([...pays, { method, amount: a }]); setAmt(''); };
+  const complete = async () => {
+    try {
+      if (!ctx.warehouseId) throw new Error('مفيش مخزن متربط بالفرع');
+      const all2 = amt ? [...pays, { method, amount: toMinor(amt) }] : pays;
+      const id = crypto.randomUUID(); const seq = await nextSeq(shift!.id);
+      const sale = buildSale(priced, all2, { id, branchId, warehouseId: ctx.warehouseId, shiftId: shift!.id, device: await deviceId(), shiftSeq: shift!.seq, seq, uuid: () => crypto.randomUUID(), costs: Object.fromEntries(products.filter((p) => p.cost != null).map((p) => [p.id, p.cost!])) }, 0, { isReturn });
+      await addOutbox({ id: 'sale-' + id, table: 'sale', op: 'insert', createdAt: Date.now(), payload: sale });
+      await put('kv', { k: 'inv:' + id, v: { total: sale.total, payments: all2, change: sale.change_given, isReturn, shift: shift!.id } });
+      setMsg(`تمت العملية ${sale.invoice_no}. الباقي ${fmt(sale.change_given)}`); setCart({ lines: [] }); setPays([]); setAmt(''); inp.current?.focus(); setPending(await pendingCount());
+      if (navigator.onLine) syncNow().then(async () => setPending(await pendingCount()));
+    } catch (e: any) { setMsg(e.message); }
+  };
+  const doSync = async () => { const r = await syncNow(); setPending(r.left); setMsg(r.error ? 'فشلت المزامنة: ' + r.error : 'تمت المزامنة'); };
+  const closeShift = async () => {
+    const invs = (await all<any>('kv')).filter((x) => String(x.k).startsWith('inv:') && x.v.shift === shift!.id).map((x) => ({ total: x.v.total, payments: x.v.payments, change: x.v.change, isReturn: x.v.isReturn }));
+    const rep = shiftReport(shift!.opening, invs, 0, 0, toMinor(counted || 0));
+    await addOutbox({ id: 'sc-' + shift!.id, table: 'shift_close', op: 'upsert', createdAt: Date.now() + 1, payload: { id: shift!.id, closed_at: new Date().toISOString(), counted_cash: rep.counted, expected_cash: rep.expectedCash, variance: rep.variance } });
+    await setShift(null); setClosing(false); setCounted(''); setMsg(`اتقفلت الوردية. المبيعات ${fmt(rep.sales)} — المتوقع ${fmt(rep.expectedCash)} — الفرق ${fmt(rep.variance || 0)} (${rep.status === 'balanced' ? 'مظبوط' : rep.status === 'short' ? 'عجز' : 'زيادة'})`); await reload(); if (navigator.onLine) doSync();
+  };
+
+  if (!shift) return (<div className="card"><h3>فتح وردية</h3><p>العهدة الافتتاحية في الدرج:</p><input inputMode="decimal" value={opening} onChange={(e) => setOpening(e.target.value)} placeholder="0" /><button className="pay" onClick={openShift}>فتح الوردية</button>{msg && <div className="msg">{msg}</div>}</div>);
+  return (<div className="pos">
+    <div className="bar"><span>معلّق للمزامنة: {pending}</span><span>{ctx.offline || !navigator.onLine ? '⚫ أوفلاين' : '🟢 أونلاين'}</span><button onClick={doSync}>مزامنة</button><button onClick={() => setClosing(true)}>قفل الوردية</button></div>
+    {closing && <div className="card"><h3>قفل الوردية</h3><p>عدّ النقدي اللي في الدرج:</p><input inputMode="decimal" value={counted} onChange={(e) => setCounted(e.target.value)} /><button className="pay" onClick={closeShift}>تأكيد القفل</button><button onClick={() => setClosing(false)}>رجوع</button></div>}
+    <input ref={inp} autoFocus className="scan" placeholder="امسح الباركود أو اكتبه واضغط Enter" value={code} onChange={(e) => setCode(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') { onScan(code); setCode(''); } }} />
+    <div className="row"><label><input type="checkbox" checked={isReturn} onChange={(e) => setIsReturn(e.target.checked)} /> وضع المرتجع</label>
+      <button onClick={() => { if (cart.lines.length) { setHeld([...held, cart]); setCart({ lines: [] }); } else if (held.length) { setCart(held[held.length - 1]); setHeld(held.slice(0, -1)); } }}>{cart.lines.length ? 'تعليق الفاتورة' : `استرجاع معلّقة (${held.length})`}</button></div>
+    {msg && <div className="msg">{msg}</div>}
+    <table><thead><tr><th>الصنف</th><th>الكمية</th><th>الإجمالي</th></tr></thead><tbody>{priced.lines.map((l, i) => (<tr key={i}><td>{l.name}</td><td><button onClick={() => setCart(setQty(cart, i, l.qty - 1))}>−</button> {l.qty} <button onClick={() => setCart(setQty(cart, i, l.qty + 1))}>+</button></td><td>{fmt(Math.round(l.unitPrice * l.qty) - l.discount, ctx.currency)}</td></tr>))}</tbody></table>
+    <div className="card"><div className="total">{isReturn ? 'مرتجع ' : ''}{fmt(t.total, ctx.currency)}</div><small>شامل ضريبة {fmt(t.tax, ctx.currency)}</small>
+      <div className="row">{METHODS.map(([m, n]) => <button key={m} className={method === m ? 'on' : ''} onClick={() => setMethod(m)}>{n}</button>)}<input inputMode="decimal" value={amt} onChange={(e) => setAmt(e.target.value)} placeholder="المبلغ" /><button onClick={addPay}>إضافة دفعة</button></div>
+      {pays.map((p, i) => <div key={i}>{METHODS.find((m) => m[0] === p.method)![1]}: {fmt(p.amount)} <button onClick={() => setPays(pays.filter((_, j) => j !== i))}>×</button></div>)}
+      <div>المدفوع: {fmt(paid + toMinor(amt || 0))} {st.change > 0 && <b>— الباقي {fmt(st.change)}</b>}</div>
+      <button className="pay" disabled={!priced.lines.length} onClick={complete}>إتمام</button></div>
+  </div>);
+}

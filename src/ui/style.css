@@ -7,3 +7,7 @@ table{width:100%;border-collapse:collapse}th,td{padding:8px;text-align:start;bor
 button{padding:8px 14px;border-radius:6px;border:0;background:#26303b;color:inherit}
 footer{display:flex;gap:10px;align-items:center;flex-wrap:wrap}footer input{padding:10px;border-radius:6px;border:1px solid #26303b;background:#151c24;color:inherit}
 .total{font-size:22px;font-weight:700;margin-inline-start:auto}.pay{background:#1f9d55;font-size:18px;padding:12px 28px}.pay:disabled{opacity:.4}
+.card{max-width:900px;margin:12px auto;padding:14px;background:#151c24;border-radius:10px;display:flex;flex-direction:column;gap:8px}
+.card input,.card select,.row input,.row select{padding:10px;border-radius:6px;border:1px solid #26303b;background:#0f1419;color:inherit;font:inherit}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}.bar{display:flex;gap:8px;align-items:center;flex-wrap:wrap}.top{padding:8px 12px;background:#151c24;position:sticky;top:0}
+button.on{background:#2d7ff9}small{opacity:.7;cursor:pointer}

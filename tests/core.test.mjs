@@ -86,3 +86,20 @@ test('escpos: init/قص/درج/QR', () => {
   const s = Buffer.from(b).toString('latin1'); assert.ok(s.includes('NODEVA')); assert.ok(Buffer.from(b).includes(Buffer.from([0x1b, 0x70, 0x00]))); assert.ok(Buffer.from(b).includes(Buffer.from([0x1d, 0x56, 0x42])));
 });
 test('escpos: raster بيحوّل البكسل الأسود لبت', () => { const rgba = new Uint8ClampedArray(8 * 1 * 4).fill(255); rgba[0] = rgba[1] = rgba[2] = 0; const bits = C.rgbaToBits(rgba, 8, 1); assert.equal(bits[0], 0x80); });
+test('invoice: بيع يخرج مخزون وبيتحقق من الدفع', () => {
+  let c = C.addProduct({ lines: [] }, P(), 2); let n = 0; const ctx = { id: 'i1', branchId: 'b', warehouseId: 'w', device: 'D1', shiftSeq: 1, seq: 7, uuid: () => 'u' + ++n };
+  const s = C.buildSale(c, [{ method: 'cash', amount: 2000 }], ctx); assert.equal(s.total, 2000); assert.equal(s.movements[0].qty, -2); assert.equal(s.invoice_no, 'D1-0001-00007');
+  assert.throws(() => C.buildSale(c, [{ method: 'cash', amount: 100 }], ctx)); assert.throws(() => C.buildSale({ lines: [] }, [], ctx));
+});
+test('invoice: مرتجع بيدخل مخزون وبرقم R-', () => {
+  let c = C.addProduct({ lines: [] }, P(), 1); const ctx = { id: 'i2', branchId: 'b', warehouseId: 'w', device: 'D1', shiftSeq: 1, seq: 8, uuid: () => 'u' };
+  const s = C.buildSale(c, [{ method: 'cash', amount: 1000 }], ctx, 0, { isReturn: true, refInvoiceId: 'i1' }); assert.equal(s.movements[0].qty, 1); assert.equal(s.movements[0].kind, 'return'); assert.match(s.invoice_no, /^R-/);
+});
+test('invoice: كرتونة بتخرج 12 وحدة أساسية', () => {
+  const p = P({ units: [{ name: 'كرتونة', factor: 12 }] }); const c = C.addProduct({ lines: [] }, p, 1, 'كرتونة');
+  assert.equal(C.buildSale(c, [{ method: 'cash', amount: 12000 }], { id: 'x', branchId: 'b', warehouseId: 'w', device: 'D', shiftSeq: 1, seq: 1, uuid: () => 'u' }).movements[0].qty, -12);
+});
+test('pin: تجزئة + تحقق + منع الأوفلاين للمالي', async () => {
+  const salt = C.newSalt(); const h = await C.hashPin('1234', salt); assert.equal(await C.verifyPin('1234', salt, h), true); assert.equal(await C.verifyPin('1235', salt, h), false);
+  assert.equal(C.canLoginOffline('cashier'), true); assert.equal(C.canLoginOffline('cfo'), false); assert.equal(C.validPin('12'), false); assert.equal(C.validPin('123456'), true);
+});
