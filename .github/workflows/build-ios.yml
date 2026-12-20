@@ -1,0 +1,55 @@
+name: build-ios
+# بيبني نسخة الأيفون. من غير شهادات أبل: بيتأكد بس إن المشروع بيتبني (محاكي). ومع الشهادات (Secrets): بيوقّع ويرفع TestFlight.
+on:
+  push: { branches: [main], paths: ['src/**', 'index.html', 'package.json', 'capacitor.config.json', 'resources/ios/**', '.github/workflows/build-ios.yml'] }
+  workflow_dispatch:
+jobs:
+  ios:
+    runs-on: macos-latest
+    env: { HAS_CERT: "${{ secrets.APPLE_CERT_P12_BASE64 != '' && 'yes' || 'no' }}" }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 20 }
+      - run: npm install
+      - run: npm run build
+        env: { VITE_SUPABASE_URL: '${{ vars.VITE_SUPABASE_URL }}', VITE_SUPABASE_KEY: '${{ vars.VITE_SUPABASE_KEY }}' }
+      - name: Add iOS project
+        run: |
+          npx cap add ios
+          cp resources/ios/AppIcon-512@2x.png ios/App/App/Assets.xcassets/AppIcon.appiconset/AppIcon-512@2x.png
+          P=ios/App/App/Info.plist
+          /usr/libexec/PlistBuddy -c "Add :NSCameraUsageDescription string 'الكاميرا لقراءة الباركود و QR فقط — Camera is used only to scan barcodes and QR codes'" $P
+          /usr/libexec/PlistBuddy -c "Add :NSLocationWhenInUseUsageDescription string 'الموقع لتحديد مكان التوصيل وتتبع الطلب — Location is used to set the delivery address and track orders'" $P
+          /usr/libexec/PlistBuddy -c "Add :ITSAppUsesNonExemptEncryption bool false" $P
+          /usr/libexec/PlistBuddy -c "Set :CFBundleDisplayName 'Nodeva One'" $P || true
+          npx cap sync ios
+      - name: Compile check (no signing)
+        if: env.HAS_CERT != 'yes'
+        run: |
+          cd ios/App
+          if [ -d App.xcworkspace ]; then T="-workspace App.xcworkspace"; else T="-project App.xcodeproj"; fi
+          xcodebuild $T -scheme App -sdk iphonesimulator -configuration Debug CODE_SIGNING_ALLOWED=NO build | tail -20
+      - name: Sign, archive and upload to TestFlight
+        if: env.HAS_CERT == 'yes'
+        env:
+          CERT: ${{ secrets.APPLE_CERT_P12_BASE64 }}
+          CERT_PW: ${{ secrets.APPLE_CERT_PASSWORD }}
+          PROFILE: ${{ secrets.APPLE_PROVISION_PROFILE_BASE64 }}
+          TEAM: ${{ secrets.APPLE_TEAM_ID }}
+          KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ISSUER: ${{ secrets.ASC_ISSUER_ID }}
+          KEY_P8: ${{ secrets.ASC_KEY_P8_BASE64 }}
+        run: |
+          set -e
+          KC=$RUNNER_TEMP/build.keychain; security create-keychain -p tmp "$KC"; security default-keychain -s "$KC"; security unlock-keychain -p tmp "$KC"; security set-keychain-settings "$KC"
+          echo "$CERT" | base64 --decode > $RUNNER_TEMP/c.p12; security import $RUNNER_TEMP/c.p12 -k "$KC" -P "$CERT_PW" -T /usr/bin/codesign; security set-key-partition-list -S apple-tool:,apple: -s -k tmp "$KC"
+          echo "$PROFILE" | base64 --decode > $RUNNER_TEMP/p.mobileprovision; security cms -D -i $RUNNER_TEMP/p.mobileprovision > $RUNNER_TEMP/p.plist
+          UUID=$(/usr/libexec/PlistBuddy -c "Print :UUID" $RUNNER_TEMP/p.plist); NAME=$(/usr/libexec/PlistBuddy -c "Print :Name" $RUNNER_TEMP/p.plist)
+          mkdir -p ~/Library/MobileDevice/Provisioning\ Profiles; cp $RUNNER_TEMP/p.mobileprovision ~/Library/MobileDevice/Provisioning\ Profiles/$UUID.mobileprovision
+          cd ios/App; if [ -d App.xcworkspace ]; then T="-workspace App.xcworkspace"; else T="-project App.xcodeproj"; fi
+          xcodebuild $T -scheme App -configuration Release -sdk iphoneos -archivePath $RUNNER_TEMP/App.xcarchive archive CODE_SIGN_STYLE=Manual DEVELOPMENT_TEAM=$TEAM PROVISIONING_PROFILE_SPECIFIER="$NAME" CODE_SIGN_IDENTITY="Apple Distribution" | tail -20
+          printf '<?xml version="1.0" encoding="UTF-8"?><plist version="1.0"><dict><key>method</key><string>app-store-connect</string><key>teamID</key><string>%s</string><key>signingStyle</key><string>manual</string><key>provisioningProfiles</key><dict><key>com.nodeva.one</key><string>%s</string></dict></dict></plist>' "$TEAM" "$NAME" > $RUNNER_TEMP/export.plist
+          xcodebuild -exportArchive -archivePath $RUNNER_TEMP/App.xcarchive -exportOptionsPlist $RUNNER_TEMP/export.plist -exportPath $RUNNER_TEMP/out
+          mkdir -p ~/.appstoreconnect/private_keys; echo "$KEY_P8" | base64 --decode > ~/.appstoreconnect/private_keys/AuthKey_$KEY_ID.p8
+          xcrun altool --upload-app -f $RUNNER_TEMP/out/App.ipa -t ios --apiKey "$KEY_ID" --apiIssuer "$ISSUER"

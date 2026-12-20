@@ -16,7 +16,10 @@
     "@capacitor/core": "^7.0.0",
     "jsbarcode": "^3.11.6",
     "leaflet": "^1.9.4",
-    "qrcode-generator": "^1.4.4"
+    "qrcode-generator": "^1.4.4",
+    "@zxing/browser": "^0.1.5",
+    "@zxing/library": "^0.21.3",
+    "@capacitor/ios": "^7.0.0"
   },
   "devDependencies": {
     "@types/react": "^18.3.3",
@@ -31,7 +34,7 @@
   },
   "main": "electron/main.cjs",
   "build": {
-    "appId": "com.nodeva.cashier",
+    "appId": "com.nodeva.one",
     "productName": "NodevaOne",
     "files": [
       "dist/**",

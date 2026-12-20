@@ -1,0 +1,26 @@
+import { useState } from 'react';
+import { fmt, subBanner, subscriptionAmount } from '../core';
+import { db } from './cloud';
+import type { Ctx } from './session';
+const D = (s: string | null) => (s ? new Date(s).toLocaleDateString('ar-EG') : '—');
+/** حسابي: حالة الاشتراك والدفع بالتحويل البنكي + حذف الحساب (مطلوب من أبل) */
+export default function Account({ ctx, onDeleted, onRefresh }: { ctx: Ctx; onDeleted: () => void; onRefresh: () => void }) {
+  const sub = ctx.sub; const [months, setMonths] = useState(1); const [ref, setRef] = useState(''); const [note, setNote] = useState(''); const [msg, setMsg] = useState(''); const [confirm, setConfirm] = useState(false);
+  const isOwner = ctx.profile.role === 'cfo'; const price = sub ? subscriptionAmount(sub.price_per_branch, sub.planned_branches, months) : 0; const b = sub ? subBanner(sub.state, sub.days_left) : 'none';
+  const send = async () => { setMsg(''); const { error } = await db().rpc('nv_request_payment', { p_months: months, p_reference: ref, p_note: note || null }); if (error) return setMsg(error.message === 'reference_required' ? 'اكتب رقم عملية التحويل' : error.message); setRef(''); setNote(''); setMsg('اتبعت طلبك. هيتفعّل الاشتراك بعد مراجعة التحويل.'); onRefresh(); };
+  const del = async () => { const { error } = await db().rpc('nv_delete_account'); if (error) return setMsg(error.message === 'forbidden' ? 'حساب مدير المنصة مينفعش يتحذف من هنا' : error.message); await db().auth.signOut(); onDeleted(); };
+  return (<div className="pos">
+    {sub && <div className="card"><h3>الاشتراك</h3>
+      <div className="row"><span className={'chip ' + (sub.state === 'expired' || sub.state === 'suspended' ? 'cancelled' : sub.state === 'trial' ? 'new' : 'ready')}>{sub.state === 'trial' ? 'تجربة مجانية' : sub.state === 'active' ? 'مشترك' : sub.state === 'expired' ? 'منتهي' : 'موقوف'}</span>
+        {sub.days_left != null && sub.state !== 'expired' && <span>باقي {sub.days_left} يوم</span>}<small>ينتهي: {D(sub.state === 'trial' ? sub.trial_ends_at : sub.subscription_until)}</small></div>
+      {(b === 'trial_warn' || b === 'renew_warn' || b === 'expired') && <div className="msg">{b === 'expired' ? 'الاشتراك انتهى. حوّل المبلغ وابعت رقم العملية عشان يتفعّل تاني. بياناتك محفوظة.' : 'الاشتراك قرّب يخلص. حوّل المبلغ قبل الانتهاء عشان ما يتوقفش الشغل.'}</div>}
+      {sub.last_request && <div className="row"><span className={'chip ' + (sub.last_request.status === 'pending' ? 'new' : sub.last_request.status === 'approved' ? 'ready' : 'cancelled')}>آخر طلب: {sub.last_request.status === 'pending' ? 'قيد المراجعة' : sub.last_request.status === 'approved' ? 'اتفعّل' : 'مرفوض'}</span><small dir="ltr">{sub.last_request.reference}</small></div>}
+      {isOwner ? <>
+        <h3>الدفع بالتحويل البنكي</h3><p style={{ whiteSpace: 'pre-wrap' }}>{sub.bank_info || '—'}</p>
+        <div className="row"><label>المدة <select value={months} onChange={(e) => setMonths(Number(e.target.value))}>{[1, 3, 6, 12].map((m) => <option key={m} value={m}>{m} شهر</option>)}</select></label><b>المبلغ: {fmt(price, ctx.currency)}</b><small>({sub.planned_branches} فرع × {months} شهر)</small></div>
+        <input dir="ltr" placeholder="رقم عملية التحويل / المرجع" value={ref} onChange={(e) => setRef(e.target.value)} /><input placeholder="ملاحظة (اختياري)" value={note} onChange={(e) => setNote(e.target.value)} />
+        <button className="pay" disabled={!ref.trim()} onClick={send}>أرسلت التحويل</button></> : <p>الاشتراك بيديره صاحب العمل.</p>}</div>}
+    {msg && <div className="msg">{msg}</div>}
+    <div className="card"><h3>حذف الحساب</h3><p>حذف حسابك نهائي. لو انت صاحب العمل الوحيد، الشركة هتتوقف.</p>
+      {!confirm ? <button className="danger" onClick={() => setConfirm(true)}>حذف حسابي</button> : <div className="row"><b>متأكد؟</b><button className="danger" onClick={del}>أيوه، احذف</button><button onClick={() => setConfirm(false)}>لأ</button></div>}</div></div>);
+}

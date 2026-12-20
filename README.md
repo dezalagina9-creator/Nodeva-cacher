@@ -1,6 +1,6 @@
 # Nodeva One — نوديفا ون
 نظام واحد للمحلات والمولات والصيدليات والمطاعم: كاشير، مخازن وجرد، باركود، تقارير، موظفين وبصمة ورواتب، وللمطاعم: منيو QR، طلبات ومطبخ، توصيل بتتبّع على الخريطة.
-مستقل تماماً عن الـ ERP وموقع الشركة. منطق العمل في `src/core` (51 اختبار: `npm test`).
+مستقل تماماً عن الـ ERP وموقع الشركة. منطق العمل في `src/core` (55 اختبار: `npm test`).
 
 - التطبيق: GitHub → Actions → `build-apk` / `build-exe` → Releases (ملفات `nodeva-one.apk` و `nodeva-one.exe`).
 - صفحة العميل (QR): `order.html` بتتنشر لوحدها على GitHub Pages بـ workflow اسمه `pages` (Settings → Pages → Source: GitHub Actions، مرة واحدة).

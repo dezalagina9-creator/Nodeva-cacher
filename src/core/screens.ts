@@ -8,6 +8,7 @@ export const MODULES: ModuleDef[] = [
   { key: 'reports', name: 'التقارير', screens: [{ key: 'rep_sales', name: 'تقرير المبيعات' }, { key: 'rep_returns', name: 'تقرير المرتجعات' }, { key: 'rep_damage', name: 'تقرير الهالك' }, { key: 'rep_stock', name: 'تقرير المخزون' }, { key: 'rep_shifts', name: 'تقرير الورديات' }] },
   { key: 'hr', name: 'الموظفين والحضور', screens: [{ key: 'hr_employees', name: 'الموظفين' }, { key: 'hr_devices', name: 'أجهزة البصمة' }, { key: 'hr_attendance', name: 'سجل الحضور والانصراف' }, { key: 'hr_payroll', name: 'الرواتب' }] },
   { key: 'restaurant', name: 'المطعم', screens: [{ key: 'rs_orders', name: 'الطلبات والمطبخ' }, { key: 'rs_menu', name: 'المنيو' }, { key: 'rs_tables', name: 'الطاولات و QR' }, { key: 'rs_delivery', name: 'التوصيل والخريطة' }, { key: 'rs_driver', name: 'شاشة الطيار' }] },
+  { key: 'contracting', name: 'المقاولات', screens: [{ key: 'ct_projects', name: 'المشاريع والتكاليف' }] },
   { key: 'settings', name: 'الإعدادات', screens: [{ key: 'hardware', name: 'الأجهزة والطابعات' }] },
 ];
 export const ALL_SCREENS: string[] = MODULES.flatMap((m) => m.screens.map((s) => s.key));
@@ -15,7 +16,7 @@ const pick = (...mods: string[]) => MODULES.filter((m) => mods.includes(m.key)).
 const DEFAULTS: Record<Role, string[]> = {
   super_admin: [],
   cfo: ALL_SCREENS.filter((x) => x !== 'rs_driver'),
-  accountant: [...pick('reports'), 'hr_attendance', 'hr_payroll', 'stock', 'hardware'],
+  accountant: [...pick('reports'), 'ct_projects', 'hr_attendance', 'hr_payroll', 'stock', 'hardware'],
   branch_manager: ALL_SCREENS.filter((x) => x !== 'rs_driver'),
   cashier: ['pos', 'invoices', 'rs_orders', 'hardware'],
   driver: ['rs_driver'],
@@ -27,4 +28,5 @@ export const allowedScreens = (role: Role, screens: string[] | null | undefined)
 export const hasScreen = (role: Role, screens: string[] | null | undefined, s: string): boolean => allowedScreens(role, screens).includes(s);
 /** شاشات المطعم تظهر بس لو نوع الشركة مطعم */
 export const RESTAURANT_SCREENS: string[] = ['rs_orders', 'rs_menu', 'rs_tables', 'rs_delivery', 'rs_driver'];
-export const screensForBusiness = (list: string[], businessType: string | null | undefined): string[] => (businessType === 'restaurant' ? list : list.filter((x) => !RESTAURANT_SCREENS.includes(x)));
+export const CONTRACTING_SCREENS: string[] = ['ct_projects'];
+export const screensForBusiness = (list: string[], businessType: string | null | undefined): string[] => list.filter((x) => (businessType === 'restaurant' || !RESTAURANT_SCREENS.includes(x)) && (businessType === 'contracting' || !CONTRACTING_SCREENS.includes(x)));

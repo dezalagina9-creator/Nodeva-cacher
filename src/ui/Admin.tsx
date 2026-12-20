@@ -1,11 +1,26 @@
 import { useEffect, useState } from 'react';
 import { db, tempClient } from './cloud';
 import MapView from './MapView'; import { ORDER_URL } from './Restaurant';
-import { MODULES, defaultScreens, loginToEmail, USER_RE, CODE_RE, WEEKDAYS, type Role } from '../core';
-type T = { id: string; name: string; code: string | null; business_type: string; has_branches: boolean; is_active: boolean; settings: any };
-const TYPES: [string, string][] = [['retail', 'محلات / تجزئة'], ['supermarket', 'سوبر ماركت'], ['pharmacy', 'صيدلية'], ['mall', 'مول'], ['restaurant', 'مطعم / كافيه'], ['other', 'أخرى']];
+import { fmt, MODULES, defaultScreens, loginToEmail, USER_RE, CODE_RE, WEEKDAYS, type Role } from '../core';
+type T = { sub_status?: string; trial_ends_at?: string | null; subscription_until?: string | null; activities?: string[]; planned_branches?: number; owner_email?: string | null; id: string; name: string; code: string | null; business_type: string; has_branches: boolean; is_active: boolean; settings: any };
+const TYPES: [string, string][] = [['contracting', 'مقاولات / معمار'], ['retail', 'محلات / تجزئة'], ['supermarket', 'سوبر ماركت'], ['pharmacy', 'صيدلية'], ['mall', 'مول'], ['restaurant', 'مطعم / كافيه'], ['other', 'أخرى']];
 const ROLES: [Role, string][] = [['cfo', 'المدير المالي العام'], ['accountant', 'محاسب'], ['branch_manager', 'مدير فرع'], ['cashier', 'موظف مبيعات (كاشير)'], ['storekeeper', 'موظف مخزن'], ['driver', 'طيار توصيل (مطاعم)']];
 const Screens = ({ value, onChange, biz }: { value: string[]; onChange: (v: string[]) => void; biz?: string }) => (<div>{MODULES.filter((m) => m.key !== 'restaurant' || biz === 'restaurant').map((m) => <div key={m.key}><b>{m.name}</b><div className="row">{m.screens.map((s) => <label key={s.key}><input type="checkbox" checked={value.includes(s.key)} onChange={(e) => onChange(e.target.checked ? [...value, s.key] : value.filter((x) => x !== s.key))} /> {s.name}</label>)}</div></div>)}</div>);
+function Billing() {
+  const [bank, setBank] = useState(''); const [price, setPrice] = useState('0'); const [reqs, setReqs] = useState<any[]>([]); const [names, setNames] = useState<Record<string, string>>({}); const [msg, setMsg] = useState('');
+  const load = async () => {
+    const { data: ps } = await db().from('platform_settings').select('*'); setBank(ps?.find((x: any) => x.key === 'bank_info')?.value || ''); setPrice(String(Number(ps?.find((x: any) => x.key === 'price_per_branch')?.value || 0) / 100));
+    const { data: r } = await db().from('payment_requests').select('*').order('created_at', { ascending: false }).limit(50); setReqs(r || []);
+    const { data: t } = await db().from('tenants').select('id,name'); setNames(Object.fromEntries((t || []).map((x: any) => [x.id, x.name])));
+  };
+  useEffect(() => { load(); }, []);
+  const save = async () => { const a = await db().from('platform_settings').upsert({ key: 'bank_info', value: bank }); const b = await db().from('platform_settings').upsert({ key: 'price_per_branch', value: String(Math.round(Number(price || 0) * 100)) }); setMsg(a.error?.message || b.error?.message || 'اتحفظ'); };
+  const decide = async (id: string, ok: boolean) => { const { error } = await db().rpc('nv_decide_payment', { p_req: id, p_ok: ok }); setMsg(error ? error.message : ok ? 'اتفعّل الاشتراك' : 'اترفض'); load(); };
+  return (<div className="card"><h4>الاشتراكات والدفع</h4>{msg && <div className="msg" onClick={() => setMsg('')}>{msg}</div>}
+    <textarea rows={3} placeholder="بيانات الحساب البنكي اللي بتظهر للعملاء (اسم البنك، رقم الحساب/الآيبان، اسم المستفيد)" value={bank} onChange={(e) => setBank(e.target.value)} style={{ padding: 10, borderRadius: 8, border: '1px solid var(--line)', font: 'inherit' }} />
+    <div className="row"><label>سعر الفرع في الشهر (بالجنيه) <input type="number" min="0" style={{ width: 110 }} value={price} onChange={(e) => setPrice(e.target.value)} /></label><button className="pay" onClick={save}>حفظ</button></div>
+    <h4>طلبات التحويل</h4>{reqs.map((r) => <div key={r.id} className="row"><b>{names[r.tenant_id] || '—'}</b><span>{r.months} شهر</span><span>{fmt(r.amount)}</span><span dir="ltr">{r.reference}</span><span className={'chip ' + (r.status === 'pending' ? 'new' : r.status === 'approved' ? 'ready' : 'cancelled')}>{r.status === 'pending' ? 'ينتظر' : r.status === 'approved' ? 'اتفعّل' : 'مرفوض'}</span>{r.status === 'pending' && <><button className="pay" onClick={() => decide(r.id, true)}>تفعيل</button><button className="danger" onClick={() => decide(r.id, false)}>رفض</button></>}</div>)}{!reqs.length && <small>مفيش طلبات.</small>}</div>);
+}
 export default function Admin() {
   const [ts, setTs] = useState<T[]>([]); const [sel, setSel] = useState<T | null>(null); const [msg, setMsg] = useState('');
   const [branches, setBranches] = useState<any[]>([]); const [users, setUsers] = useState<any[]>([]);
@@ -41,9 +56,10 @@ export default function Admin() {
   const resetPw = async (uid: string) => { const pw = window.prompt ? '' : ''; const v = (document.getElementById('pw-' + uid) as HTMLInputElement)?.value || pw; if (v.length < 6) return setMsg('اكتب كلمة سر جديدة (6 على الأقل) في الخانة'); const { data, error } = await db().functions.invoke('admin-users', { body: { action: 'reset_password', user_id: uid, password: v } }); if (error || data?.error) return setMsg(data?.error || 'تغيير كلمة السر محتاج نشر الدالة admin-users على Supabase'); setMsg('اتغيّرت كلمة السر'); };
   const so = sel?.settings?.weekly_off as number[] | undefined;
   return (<div className="pos"><h3>إدارة نظام نوديفا ون (السوبر أدمن)</h3>{msg && <div className="msg" onClick={() => setMsg('')}>{msg}</div>}
+    <Billing />
     <div className="card"><h4>شركة جديدة (مول / سلسلة / صيدلية)</h4><input placeholder="اسم الشركة" value={n} onChange={(e) => setN(e.target.value)} /><input dir="ltr" placeholder="كود الشركة للدخول (مثال: mall1)" value={code} onChange={(e) => setCode(e.target.value)} />
       <select value={bt} onChange={(e) => setBt(e.target.value)}>{TYPES.map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select><label><input type="checkbox" checked={hb} onChange={(e) => setHb(e.target.checked)} /> لها أكثر من فرع</label><button className="pay" onClick={addTenant}>إضافة</button></div>
-    <div className="card"><h4>الشركات</h4>{ts.map((t) => <div key={t.id}><button className={sel?.id === t.id ? 'on' : ''} onClick={() => loadSel(t)}>{t.name}</button> <span dir="ltr">{t.code || 'بدون كود'}</span> — {TYPES.find((x) => x[0] === t.business_type)?.[1]} — {t.has_branches ? 'فروع متعددة' : 'فرع واحد'} {t.is_active ? '' : '— موقوفة'}</div>)}</div>
+    <div className="card"><h4>الشركات</h4>{ts.map((t) => <div key={t.id}><button className={sel?.id === t.id ? 'on' : ''} onClick={() => loadSel(t)}>{t.name}</button> <span dir="ltr">{t.code || 'بدون كود'}</span> — {TYPES.find((x) => x[0] === t.business_type)?.[1]} — {t.has_branches ? 'فروع متعددة' : 'فرع واحد'} {t.is_active ? '' : '— موقوفة'} <span className={'chip ' + (t.sub_status === 'trial' ? 'new' : t.sub_status === 'expired' ? 'cancelled' : 'ready')}>{t.sub_status === 'trial' ? 'تجربة حتى ' + (t.trial_ends_at || '').slice(0, 10) : t.sub_status === 'expired' ? 'منتهي' : t.subscription_until ? 'مشترك حتى ' + t.subscription_until.slice(0, 10) : 'مفتوح'}</span></div>)}</div>
     {sel && <div className="card"><h4>{sel.name}</h4>
       {!sel.code && <div className="row"><input dir="ltr" placeholder="كود الشركة" value={code} onChange={(e) => setCode(e.target.value)} /><button onClick={() => CODE_RE.test(code.trim().toLowerCase()) ? upd({ code: code.trim().toLowerCase() }) : setMsg('كود غلط')}>حفظ الكود</button></div>}
       <div className="row"><button onClick={() => upd({ has_branches: !sel.has_branches })}>{sel.has_branches ? 'تحويل لفرع واحد' : 'تفعيل الفروع المتعددة'}</button><button onClick={() => upd({ is_active: !sel.is_active })}>{sel.is_active ? 'إيقاف الشركة' : 'تفعيل الشركة'}</button></div>

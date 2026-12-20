@@ -172,3 +172,18 @@ test('دعوة الزائر: كود الطاولة وانتهاء النص سا�
   assert.equal(C.parseGuestCode('https://x.com/?c=1'), null); assert.equal(C.parseGuestCode('NVO1|cafe1|zz'), null);
   assert.equal(C.guestMinutesLeft(0, 29 * 60000), 1); assert.equal(C.guestMinutesLeft(0, 30 * 60000), 0); assert.equal(C.guestMinutesLeft(0, 99 * 60000), 0);
 });
+test('أنشطة: النوع الأساسي من الاختيارات', () => {
+  assert.equal(C.businessTypeFor(['clothes', 'shoes']), 'retail'); assert.equal(C.businessTypeFor(['clothes', 'cafe']), 'restaurant'); assert.equal(C.businessTypeFor(['contracting']), 'contracting'); assert.equal(C.businessTypeFor(['pharmacy', 'cosmetics']), 'pharmacy'); assert.equal(C.businessTypeFor([]), 'other');
+  assert.ok(C.ACTIVITIES.every((a) => C.ACTIVITY_GROUPS.some((g) => g.key === a.group))); assert.equal(new Set(C.ACTIVITIES.map((a) => a.key)).size, C.ACTIVITIES.length);
+});
+test('اشتراك: تنبيهات ومبلغ وتمديد', () => {
+  assert.equal(C.subBanner('trial', 10), 'trial'); assert.equal(C.subBanner('trial', 2), 'trial_warn'); assert.equal(C.subBanner('active', null), 'none'); assert.equal(C.subBanner('active', 1), 'renew_warn'); assert.equal(C.subBanner('expired', 0), 'expired');
+  assert.equal(C.subscriptionAmount(50000, 3, 2), 300000); assert.equal(C.subscriptionAmount(50000, 0, 0), 50000);
+  const D = 86400000; assert.equal(C.extendUntil(10 * D, 0, 1), 40 * D); assert.equal(C.extendUntil(null, 5 * D, 1), 35 * D); assert.equal(C.extendUntil(2 * D, 5 * D, 2), 65 * D);
+});
+test('مقاولات: ملخص المشروع والميزانية', () => {
+  const s = C.projectSummary(1000000, [{ kind: 'material', amount: 400000 }, { kind: 'labor', amount: 300000 }, { kind: 'other', amount: 50000 }, { kind: 'income', amount: 900000 }]);
+  assert.equal(s.cost, 750000); assert.equal(s.profit, 150000); assert.equal(s.budgetLeft, 250000); assert.equal(s.usedPct, 75); assert.equal(s.overBudget, false);
+  assert.equal(C.projectSummary(100, [{ kind: 'labor', amount: 150 }]).overBudget, true); assert.equal(C.entryAmount(2.5, 1000), 2500);
+  assert.ok(!C.screensForBusiness(['ct_projects', 'pos'], 'retail').includes('ct_projects')); assert.ok(C.screensForBusiness(['ct_projects', 'pos'], 'contracting').includes('ct_projects'));
+});

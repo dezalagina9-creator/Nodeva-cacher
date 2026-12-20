@@ -4,3 +4,4 @@ export * from './permissions'; export * from './sync'; export * from './labels';
 export * from './invoice'; export * from './pin';
 export * from './screens'; export * from './login'; export * from './stocktake'; export * from './attendance'; export * from './wedge';
 export * from './restaurant';
+export * from './activities'; export * from './subscription'; export * from './projects';
