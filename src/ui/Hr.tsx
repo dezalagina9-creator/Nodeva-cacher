@@ -45,8 +45,19 @@ function Devices({ ctx }: { ctx: Ctx }) {
       <div className="row">{k('ip', 'عنوان IP (اختياري)', true)}{k('port', 'المنفذ', true)}{k('comm', 'كلمة الاتصال Comm Key', true)}</div>{k('loc', 'مكان الجهاز')}{k('notes', 'ملاحظات')}
       {ctx.hasBranches && <select value={f.branch} onChange={(e) => setF({ ...f, branch: e.target.value })}>{ctx.branches.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}</select>}
       <div className="row"><button className="pay" onClick={() => save(f.serial.trim(), f.name)}>{edit ? 'حفظ التعديل' : 'إضافة'}</button>{edit && <button onClick={() => { setEdit(null); setF(empty); }}>إلغاء</button>}</div></div>
-    <div className="card"><h4>إعداد الجهاز للإرسال التلقائي</h4><p>في إعدادات الجهاز (Cloud Server / ADMS) حط عنوان السيرفر:</p><code dir="ltr" style={{ wordBreak: 'break-all' }}>{url}</code><small>الأجهزة اللي مش بتدعم الإرسال التلقائي: صدّر ملف الحضور من الجهاز واستورده من «سجل الحضور».</small></div>
+    <DeviceSetup />
     <table><thead><tr><th>الجهاز</th><th>الماركة</th><th>SN</th><th>IP</th><th>آخر اتصال</th><th></th></tr></thead><tbody>{devs.map((d) => <tr key={d.id} style={{ opacity: d.is_active === false ? 0.5 : 1 }}><td>{d.name}</td><td>{d.brand} {d.model}</td><td>{d.serial_no}</td><td>{d.ip_address}{d.port ? ':' + d.port : ''}</td><td>{d.last_seen ? new Date(d.last_seen).toLocaleString('ar-EG') : '—'}</td><td><button onClick={() => startEdit(d)}>تعديل</button><button onClick={() => toggle(d)}>{d.is_active === false ? 'تفعيل' : 'إيقاف'}</button><button onClick={() => remove(d)}>حذف</button></td></tr>)}</tbody></table></div>);
+}
+
+const Copy = ({ label, value }: { label: string; value: string }) => { const [ok, setOk] = useState(false); return (<div className="row"><span style={{ minWidth: 150 }}>{label}</span><code dir="ltr" style={{ wordBreak: 'break-all' }}>{value}</code><button onClick={async () => { try { await navigator.clipboard.writeText(value); setOk(true); setTimeout(() => setOk(false), 1500); } catch { /* */ } }}>{ok ? 'اتنسخ' : 'نسخ'}</button></div>); };
+/** الإعدادات اللي المشتري يكتبها جوه جهاز البصمة نفسه (قائمة Cloud Server / ADMS) */
+function DeviceSetup() {
+  const [host, setHost] = useState(() => { try { return localStorage.getItem('nodeva-iclock-host') || ''; } catch { return ''; } });
+  return (<div className="card"><h4>الإعدادات اللي تتكتب جوه الجهاز نفسه</h4><p>من قائمة الجهاز: الاتصال ← إعدادات السحابة (Cloud Server / ADMS)، واكتب القيم دي:</p>
+    <input dir="ltr" placeholder="عنوان الاستقبال (دومين الوسيط بعد نشره، مثال: att.mycompany.com)" value={host} onChange={(e) => { setHost(e.target.value); try { localStorage.setItem('nodeva-iclock-host', e.target.value); } catch { /* */ } }} />
+    <Copy label="عنوان السيرفر (Server Address)" value={host || 'اكتب الدومين فوق'} /><Copy label="المنفذ (Port)" value="443 (HTTPS) أو 80 (HTTP)" /><Copy label="المسار (يتحط تلقائي من الجهاز)" value="/iclock/cdata" /><Copy label="البروتوكول" value="ADMS / Push SDK (Cloud Server)" />
+    <Copy label="الإرسال الفوري (Realtime)" value="تشغيل" /><Copy label="فاصل الإرسال" value="1 دقيقة" /><Copy label="الرقم التسلسلي SN" value="بيتبعت تلقائي. اكتبه في حقل SN فوق عشان الجهاز يتربط" />
+    <small>مهم: الأجهزة بتنادي على المسار /iclock/cdata ثابت، فمحتاجة وسيط بسيط (ملفات جاهزة في مجلد proxy بالمستودع) يحوّل الطلبات لدالة iclock. الأجهزة اللي مفيهاش خيار السحابة: صدّر الحضور من الجهاز بفلاشة واستورده من «سجل الحضور».</small></div>);
 }
 
 function Attendance({ ctx }: { ctx: Ctx }) {
