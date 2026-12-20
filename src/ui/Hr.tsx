@@ -21,17 +21,32 @@ function Employees({ ctx }: { ctx: Ctx }) {
     <table><thead><tr><th>الاسم</th><th>الوظيفة</th><th>الراتب</th><th>رقم البصمة</th><th></th></tr></thead><tbody>{emps.map((e) => <tr key={e.id} style={{ opacity: e.is_active ? 1 : 0.5 }}><td>{e.name}</td><td>{e.job_title}</td><td>{fmt(Number(e.salary), ctx.currency)}</td><td>{e.fingerprint_pin}</td><td><button onClick={() => toggle(e)}>{e.is_active ? 'إيقاف' : 'تفعيل'}</button></td></tr>)}</tbody></table></div>);
 }
 
+const BRANDS = ['ZKTeco', 'Hikvision', 'Suprema', 'Anviz', 'Realand', 'Virdi', 'eSSL', 'Dahua', 'Granding', 'أخرى'];
 function Devices({ ctx }: { ctx: Ctx }) {
-  const [devs, setDevs] = useState<any[]>([]); const [pend, setPend] = useState<any[]>([]); const [f, setF] = useState({ name: '', brand: 'ZKTeco', serial: '', branch: ctx.branches[0]?.id || '' }); const [msg, setMsg] = useState('');
+  const empty = { name: '', brand: 'ZKTeco', model: '', serial: '', ip: '', port: '4370', comm: '', loc: '', notes: '', branch: ctx.profile.branch_ids?.[0] || ctx.branches[0]?.id || '' };
+  const [devs, setDevs] = useState<any[]>([]); const [pend, setPend] = useState<any[]>([]); const [f, setF] = useState(empty); const [edit, setEdit] = useState<string | null>(null); const [msg, setMsg] = useState('');
   const load = async () => { setDevs((await db().from('att_devices').select('*').order('created_at')).data || []); setPend((await db().from('att_pending_devices').select('*')).data || []); }; useEffect(() => { load(); }, []);
-  const add = async (serial: string, name: string) => { const { error } = await db().from('att_devices').insert({ tenant_id: ctx.profile.tenant_id, branch_id: f.branch || ctx.profile.branch_ids?.[0] || null, name: name || f.name || 'جهاز بصمة', brand: f.brand, serial_no: serial || null, protocol: serial ? 'adms' : 'manual' }); if (error) return setMsg(error.message); await db().from('att_pending_devices').delete().eq('serial_no', serial); setF({ ...f, name: '', serial: '' }); load(); };
-  const url = (() => { try { return JSON.parse(localStorage.getItem('nodeva-cfg') || '{}').url + '/functions/v1/iclock'; } catch { return ''; } })();
+  const row = (serial: string, name: string) => ({ name: name || f.name || 'جهاز بصمة', brand: f.brand, model: f.model || null, serial_no: serial || null, ip_address: f.ip || null, port: f.port ? Number(f.port) : null, comm_key: f.comm || null, location: f.loc || null, notes: f.notes || null, branch_id: f.branch || null, protocol: serial ? 'adms' : 'manual' });
+  const save = async (serial: string, name: string) => {
+    if (!name && !f.name.trim()) return setMsg('اكتب اسم الجهاز');
+    const r = edit ? await db().from('att_devices').update(row(serial, name)).eq('id', edit) : await db().from('att_devices').insert({ tenant_id: ctx.profile.tenant_id, ...row(serial, name) });
+    if (r.error) return setMsg(r.error.message.includes('attdev_serial_uq') ? 'الرقم التسلسلي مسجّل لجهاز تاني' : r.error.message);
+    if (serial) await db().from('att_pending_devices').delete().eq('serial_no', serial); setF(empty); setEdit(null); setMsg(edit ? 'اتحدّث الجهاز' : 'اتضاف الجهاز'); load();
+  };
+  const startEdit = (d: any) => { setEdit(d.id); setF({ name: d.name || '', brand: d.brand || 'ZKTeco', model: d.model || '', serial: d.serial_no || '', ip: d.ip_address || '', port: d.port ? String(d.port) : '', comm: d.comm_key || '', loc: d.location || '', notes: d.notes || '', branch: d.branch_id || '' }); window.scrollTo(0, 0); };
+  const toggle = async (d: any) => { await db().from('att_devices').update({ is_active: !d.is_active }).eq('id', d.id); load(); };
+  const remove = async (d: any) => { const { error } = await db().from('att_devices').delete().eq('id', d.id); if (error) return setMsg(error.message); load(); };
+  const url = (() => { try { return (JSON.parse(localStorage.getItem('nodeva-cfg') || '{}').url || '') + '/functions/v1/iclock'; } catch { return ''; } })();
+  const k = (key: keyof typeof empty, ph: string, ltr = false) => <input dir={ltr ? 'ltr' : undefined} placeholder={ph} value={f[key]} onChange={(e) => setF({ ...f, [key]: e.target.value })} />;
   return (<div className="pos"><h3>أجهزة البصمة</h3>{msg && <div className="msg" onClick={() => setMsg('')}>{msg}</div>}
-    {pend.length > 0 && <div className="card"><h4>أجهزة اتصلت وبانتظار الاعتماد</h4>{pend.map((p) => <div key={p.serial_no} className="row">الرقم التسلسلي {p.serial_no} <button onClick={() => add(p.serial_no, 'جهاز ' + p.serial_no)}>اعتماد وربطه بالفرع</button></div>)}</div>}
-    <div className="card"><h4>إضافة جهاز</h4><input placeholder="اسم الجهاز" value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} /><input placeholder="الماركة (ZKTeco, Hikvision, Suprema…)" value={f.brand} onChange={(e) => setF({ ...f, brand: e.target.value })} /><input dir="ltr" placeholder="الرقم التسلسلي (SN) للربط التلقائي" value={f.serial} onChange={(e) => setF({ ...f, serial: e.target.value })} />
-      {ctx.hasBranches && <select value={f.branch} onChange={(e) => setF({ ...f, branch: e.target.value })}>{ctx.branches.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}</select>}<button className="pay" onClick={() => add(f.serial.trim(), f.name)}>إضافة</button></div>
-    <div className="card"><h4>إعداد الجهاز</h4><p>في إعدادات الجهاز (Cloud Server / ADMS) حط عنوان السيرفر:</p><code dir="ltr" style={{ wordBreak: 'break-all' }}>{url}</code><small>الأجهزة اللي مش بتدعم الإرسال التلقائي: صدّر ملف الحضور من الجهاز واستورده من «سجل الحضور».</small></div>
-    <table><thead><tr><th>الجهاز</th><th>الماركة</th><th>SN</th><th>آخر اتصال</th></tr></thead><tbody>{devs.map((d) => <tr key={d.id}><td>{d.name}</td><td>{d.brand}</td><td>{d.serial_no}</td><td>{d.last_seen ? new Date(d.last_seen).toLocaleString('ar-EG') : '—'}</td></tr>)}</tbody></table></div>);
+    {pend.length > 0 && <div className="card"><h4>أجهزة اتصلت وبانتظار الاعتماد</h4>{pend.map((p) => <div key={p.serial_no} className="row">الرقم التسلسلي {p.serial_no} <button onClick={() => save(p.serial_no, 'جهاز ' + p.serial_no)}>اعتماد وربطه بالفرع</button></div>)}</div>}
+    <div className="card"><h4>{edit ? 'تعديل جهاز' : 'إضافة جهاز بصمة'}</h4>{k('name', 'اسم الجهاز (مثال: بصمة المدخل)')}
+      <select value={f.brand} onChange={(e) => setF({ ...f, brand: e.target.value })}>{BRANDS.map((b) => <option key={b}>{b}</option>)}</select>{k('model', 'الموديل (اختياري)')}{k('serial', 'الرقم التسلسلي SN (للربط التلقائي)', true)}
+      <div className="row">{k('ip', 'عنوان IP (اختياري)', true)}{k('port', 'المنفذ', true)}{k('comm', 'كلمة الاتصال Comm Key', true)}</div>{k('loc', 'مكان الجهاز')}{k('notes', 'ملاحظات')}
+      {ctx.hasBranches && <select value={f.branch} onChange={(e) => setF({ ...f, branch: e.target.value })}>{ctx.branches.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}</select>}
+      <div className="row"><button className="pay" onClick={() => save(f.serial.trim(), f.name)}>{edit ? 'حفظ التعديل' : 'إضافة'}</button>{edit && <button onClick={() => { setEdit(null); setF(empty); }}>إلغاء</button>}</div></div>
+    <div className="card"><h4>إعداد الجهاز للإرسال التلقائي</h4><p>في إعدادات الجهاز (Cloud Server / ADMS) حط عنوان السيرفر:</p><code dir="ltr" style={{ wordBreak: 'break-all' }}>{url}</code><small>الأجهزة اللي مش بتدعم الإرسال التلقائي: صدّر ملف الحضور من الجهاز واستورده من «سجل الحضور».</small></div>
+    <table><thead><tr><th>الجهاز</th><th>الماركة</th><th>SN</th><th>IP</th><th>آخر اتصال</th><th></th></tr></thead><tbody>{devs.map((d) => <tr key={d.id} style={{ opacity: d.is_active === false ? 0.5 : 1 }}><td>{d.name}</td><td>{d.brand} {d.model}</td><td>{d.serial_no}</td><td>{d.ip_address}{d.port ? ':' + d.port : ''}</td><td>{d.last_seen ? new Date(d.last_seen).toLocaleString('ar-EG') : '—'}</td><td><button onClick={() => startEdit(d)}>تعديل</button><button onClick={() => toggle(d)}>{d.is_active === false ? 'تفعيل' : 'إيقاف'}</button><button onClick={() => remove(d)}>حذف</button></td></tr>)}</tbody></table></div>);
 }
 
 function Attendance({ ctx }: { ctx: Ctx }) {

@@ -17,8 +17,15 @@ jobs:
       - run: npm install
       - run: npm test
       - run: npm run build
+        env:
+          VITE_SUPABASE_URL: ${{ vars.SUPABASE_URL }}
+          VITE_SUPABASE_KEY: ${{ vars.SUPABASE_KEY }}
       - run: npx cap add android
       - run: npx cap sync android
+      - name: App icon
+        run: |
+          for d in mdpi hdpi xhdpi xxhdpi xxxhdpi; do cp resources/android/mipmap-$d/*.png android/app/src/main/res/mipmap-$d/; done
+          printf '<?xml version="1.0" encoding="utf-8"?>\n<resources>\n  <color name="ic_launcher_background">#0E2B5C</color>\n</resources>\n' > android/app/src/main/res/values/ic_launcher_background.xml
       - name: Camera and Bluetooth permissions
         run: |
           M=android/app/src/main/AndroidManifest.xml
