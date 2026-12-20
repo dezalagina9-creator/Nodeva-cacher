@@ -96,6 +96,7 @@ create policy p_sm_w on stock_movements for insert to authenticated with check (
   and (cx_my_role() in ('cfo','branch_manager','storekeeper') or (cx_my_role() = 'cashier' and kind in ('sale','return'))));
 
 -- تقرير الهالك بالأسماء (مخزن الفرع فقط حتى لا يتكرر العد)
+drop function if exists cx_damage_report(timestamptz, timestamptz);
 create or replace function cx_damage_report(p_from timestamptz, p_to timestamptz)
 returns table(warehouse_id uuid, warehouse_name text, product_id uuid, product_name text, qty numeric)
 language sql stable security invoker set search_path = public as $$
