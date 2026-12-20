@@ -167,3 +167,8 @@ test('restaurant: شاشات المطعم للمطاعم بس والطيار ش�
   assert.ok(!C.screensForBusiness(C.defaultScreens('cashier'), 'retail').includes('rs_orders')); assert.ok(C.screensForBusiness(C.defaultScreens('cashier'), 'restaurant').includes('rs_orders'));
   assert.deepEqual(C.defaultScreens('driver'), ['rs_driver']);
 });
+test('دعوة الزائر: كود الطاولة وانتهاء النص ساعة', () => {
+  const g = C.guestCode('cafe1', 'a1b2c3d4e5f60718293a4b5c6d7e8f90'); assert.deepEqual(C.parseGuestCode(g), { code: 'cafe1', table: 'a1b2c3d4e5f60718293a4b5c6d7e8f90' });
+  assert.equal(C.parseGuestCode('https://x.com/?c=1'), null); assert.equal(C.parseGuestCode('NVO1|cafe1|zz'), null);
+  assert.equal(C.guestMinutesLeft(0, 29 * 60000), 1); assert.equal(C.guestMinutesLeft(0, 30 * 60000), 0); assert.equal(C.guestMinutesLeft(0, 99 * 60000), 0);
+});

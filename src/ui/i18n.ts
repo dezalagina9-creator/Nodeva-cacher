@@ -20,7 +20,7 @@ const EN: Record<string, string> = {
   'تقرير المبيعات': 'Sales report', 'تقرير المرتجعات': 'Returns report', 'تقرير الهالك': 'Damage report', 'تقرير المخزون': 'Stock report', 'تقرير الورديات': 'Shifts report',
   'الموظفين': 'Employees', 'أجهزة البصمة': 'Fingerprint devices', 'سجل الحضور والانصراف': 'Attendance log', 'الرواتب': 'Payroll', 'الأجهزة والطابعات': 'Devices & printers',
   'الطلبات والمطبخ': 'Orders & kitchen', 'المنيو': 'Menu', 'الطاولات و QR': 'Tables & QR', 'التوصيل والخريطة': 'Delivery & map', 'شاشة الطيار': 'Driver',
-  'اللغة': 'Language', 'جديد': 'New', 'بيتحضّر': 'Preparing', 'جاهز': 'Ready', 'في الطريق': 'On the way', 'اتسلّم': 'Delivered', 'ملغي': 'Cancelled',
+  'دخول كزائر (للعملاء)': 'Guest entry (customers)', 'اللغة': 'Language', 'جديد': 'New', 'بيتحضّر': 'Preparing', 'جاهز': 'Ready', 'في الطريق': 'On the way', 'اتسلّم': 'Delivered', 'ملغي': 'Cancelled',
   'صالة': 'Dine-in', 'توصيل': 'Delivery', 'استلام': 'Pickup', 'طاولة': 'Table',
 };
 export const tr = (ar: string, l: Lang = lang): string => (l === 'en' ? EN[ar] ?? ar : ar);

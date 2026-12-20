@@ -36,3 +36,9 @@ export const menuUrl = (base: string, tenantCode: string, tableToken?: string): 
   const b = base.replace(/[#?].*$/, ''); const q = new URLSearchParams({ c: tenantCode }); if (tableToken) q.set('t', tableToken); return b + '?' + q.toString();
 };
 export const parseMenuUrl = (search: string): { code: string | null; table: string | null } => { const q = new URLSearchParams(search); return { code: q.get('c'), table: q.get('t') }; };
+/** دعوة زائر: نص الـ QR المطبوع على الطاولة (بيقراه برنامج نوديفا ون من شاشة الدخول، مش رابط) */
+export const GUEST_TTL_MIN = 30;
+export const guestCode = (tenantCode: string, tableToken: string): string => `NVO1|${tenantCode}|${tableToken}`;
+export const parseGuestCode = (s: string): { code: string; table: string } | null => { const m = /^NVO1\|([a-z0-9-]{2,20})\|([a-f0-9]{16,64})$/.exec(s.trim()); return m ? { code: m[1], table: m[2] } : null; };
+/** الدقايق المتبقية من جلسة الزائر (0 = انتهت) */
+export const guestMinutesLeft = (startedMs: number, nowMs: number, ttl = GUEST_TTL_MIN): number => Math.max(0, Math.ceil((startedMs + ttl * 60000 - nowMs) / 60000));

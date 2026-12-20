@@ -4,7 +4,7 @@ import { db } from '../ui/cloud';
 import { Mark } from '../ui/Logo';
 import MapView, { type Pin } from '../ui/MapView';
 import { useLang, setLang, type Lang } from '../ui/i18n';
-import { fmt, orderTotals, parseMenuUrl, normPhone, progressPct, statusFlow, distanceM, etaMinutes, validLatLng, type OrderKind, type OrderStatus } from '../core';
+import { fmt, guestMinutesLeft, orderTotals, parseMenuUrl, normPhone, progressPct, statusFlow, distanceM, etaMinutes, validLatLng, type OrderKind, type OrderStatus } from '../core';
 import '../ui/style.css';
 import './order.css';
 
@@ -40,8 +40,9 @@ function Track({ track, tx, onBack }: { track: string; tx: (k: string) => string
     <p>{o.delivery_fee > 0 && <>{tx('deliveryFee')}: {fmt(o.delivery_fee, 'EGP')} · </>}<b>{tx('total')}: {fmt(o.total, 'EGP')}</b></p><button onClick={onBack}>{tx('back')}</button><span style={{ display: 'none' }}>{l}</span></div>);
 }
 
-function App() {
-  const l = useLang(); const tx = useTx(); const { code, table } = useMemo(() => parseMenuUrl(location.search), []);
+export function CustomerApp({ code, table, onExit, startedMs }: { code: string | null; table: string | null; onExit?: () => void; startedMs?: number }) {
+  const l = useLang(); const tx = useTx(); const [left, setLeft] = useState<number | null>(null);
+  useEffect(() => { if (!startedMs || !onExit) return; const f = () => { const m = guestMinutesLeft(startedMs, Date.now()); setLeft(m); if (m <= 0) onExit(); }; f(); const i = setInterval(f, 15000); return () => clearInterval(i); }, [startedMs]);
   const [menu, setMenu] = useState<Menu | null | undefined>(undefined); const [cat, setCat] = useState(''); const [cart, setCart] = useState<Record<string, number>>({}); const [view, setView] = useState<'menu' | 'checkout' | 'track' | 'orders'>('menu'); const [track, setTrack] = useState(LS.get('nv-track') || '');
   const [kind, setKind] = useState<OrderKind>(table ? 'dine_in' : 'delivery'); const [name, setName] = useState(LS.get('nv-name') || ''); const [phone, setPhone] = useState(LS.get('nv-phone') || ''); const [addr, setAddr] = useState(''); const [notes, setNotes] = useState(''); const [pt, setPt] = useState<{ lat: number; lng: number } | null>(null);
   const [mode, setMode] = useState<'guest' | 'login'>(LS.get('nv-cust') ? 'login' : 'guest'); const [pin, setPin] = useState(''); const [cust, setCust] = useState<string>(LS.get('nv-cust') || ''); const [err, setErr] = useState(''); const [busy, setBusy] = useState(false); const [my, setMy] = useState<any[]>([]);
@@ -66,7 +67,7 @@ function App() {
   };
   const shown = menu.items.filter((i) => !cat || i.category_id === cat);
   return (<div className="o-wrap"><header className="o-head"><Mark size={34} /><div><b>{menu.tenant.name}</b>{menu.table && <div><small>{tx('table')} {menu.table.label}</small></div>}</div><span className="sp" />
-    {cust && <button onClick={() => setView('orders')}>{tx('orders')}</button>}{track && view !== 'track' && <button onClick={() => setView('track')}>{tx('order')}</button>}<button onClick={() => setLang(l === 'ar' ? 'en' : 'ar')}>{l === 'ar' ? 'EN' : 'عربي'}</button></header>
+    {cust && <button onClick={() => setView('orders')}>{tx('orders')}</button>}{track && view !== 'track' && <button onClick={() => setView('track')}>{tx('order')}</button>}<button onClick={() => setLang(l === 'ar' ? 'en' : 'ar')}>{l === 'ar' ? 'EN' : 'عربي'}</button>{onExit && <button onClick={onExit}>{tx('bye')}{left != null ? ` (${left} ${tx('min')})` : ''}</button>}</header>
     {!menu.tenant.accepting && <div className="msg">{tx('closed')}</div>}
     {view === 'menu' && <><div className="cats"><button className={!cat ? 'on' : ''} onClick={() => setCat('')}>{tx('all')}</button>{menu.categories.map((c) => <button key={c.id} className={cat === c.id ? 'on' : ''} onClick={() => setCat(c.id)}>{nm(l, c)}</button>)}</div>
       <div className="items">{shown.map((i) => <div key={i.id} className="item">{i.image_url && <img src={i.image_url} alt="" loading="lazy" />}<div className="info"><b>{nm(l, i)}</b>{i.description && <small>{i.description}</small>}<span className="price">{fmt(i.price, cur)}</span></div>
@@ -85,5 +86,6 @@ function App() {
     {view === 'orders' && <div className="co"><h3>{tx('orders')}</h3>{my.map((o) => <button key={o.track} onClick={() => { setTrack(o.track); LS.set('nv-track', o.track); setView('track'); }}>{tx('order')}{o.order_no} · {tx(o.status)} · {fmt(o.total, cur)}</button>)}<div className="row"><button onClick={() => setView('menu')}>{tx('back')}</button><button className="danger" onClick={() => { LS.del('nv-cust'); setCust(''); setMode('guest'); setView('menu'); }}>{tx('bye')}</button></div></div>}
   </div>);
 }
-createRoot(document.getElementById('root')!).render(<StrictMode><App /></StrictMode>);
+function Page() { const { code, table } = useMemo(() => parseMenuUrl(location.search), []); return <CustomerApp code={code} table={table} />; }
+if (document.getElementById('root') && location.pathname.endsWith('order.html')) createRoot(document.getElementById('root')!).render(<StrictMode><Page /></StrictMode>);
 void useRef;

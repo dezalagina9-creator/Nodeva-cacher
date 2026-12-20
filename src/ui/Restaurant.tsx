@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { fmt, toMinor, nextStatus, canCancel, distanceM, etaMinutes, validLatLng, menuUrl, statusFlow, type OrderKind, type OrderStatus } from '../core';
+import { fmt, toMinor, nextStatus, canCancel, distanceM, etaMinutes, validLatLng, menuUrl, guestCode, statusFlow, type OrderKind, type OrderStatus } from '../core';
 import { db } from './cloud';
 import type { Ctx } from './session';
 import MapView, { type Pin } from './MapView';
@@ -71,15 +71,15 @@ function Menu({ ctx }: { ctx: Ctx }) {
 const confirmDel = (n: string) => window.confirm('حذف ' + n + '؟');
 function Tables({ ctx }: { ctx: Ctx }) {
   const [tb, setTb] = useState<any[]>([]); const [label, setLabel] = useState(''); const [count, setCount] = useState('1'); const [msg, setMsg] = useState('');
-  const base = ctx.settings?.order_url || ORDER_URL; const code = ctx.tenantCode || '';
+  const code = ctx.tenantCode || '';
   const load = async () => setTb((await db().from('dining_tables').select('*').order('label')).data || []); useEffect(() => { load(); }, []);
   const add = async () => { const n = Math.max(1, Math.min(60, Number(count) || 1)); const br = ctx.branches[0]?.id || null; const rows = Array.from({ length: n }, (_, i) => ({ tenant_id: ctx.profile.tenant_id, branch_id: br, label: n === 1 ? label.trim() : `${label.trim() || 'T'}${i + 1}` })); const { error } = await db().from('dining_tables').insert(rows); setMsg(error ? error.message : ''); setLabel(''); load(); };
-  const printAll = () => { const w = window.open('', '_blank'); if (!w) return setMsg('المتصفح منع نافذة الطباعة'); w.document.write(`<html dir="rtl"><body style="font-family:sans-serif;display:grid;grid-template-columns:repeat(3,1fr);gap:16px">${tb.map((x) => `<div style="text-align:center;border:1px solid #999;padding:10px;page-break-inside:avoid">${qrSvg(menuUrl(base, code, x.token), 180)}<h2 style="margin:4px">طاولة ${x.label}</h2><div>امسح الكود واطلب</div></div>`).join('')}</body></html>`); w.document.close(); w.print(); };
-  return (<div className="pos"><div className="card"><h3>الطاولات و QR</h3><p>كل طاولة ليها QR خاص. العميل يمسحه فتفتح له قايمة المطعم ويطلب وهو قاعد، والطلب يوصل شاشة الطلبات والمطبخ.</p>
+  const printAll = () => { const w = window.open('', '_blank'); if (!w) return setMsg('المتصفح منع نافذة الطباعة'); w.document.write(`<html dir="rtl"><body style="font-family:sans-serif;display:grid;grid-template-columns:repeat(3,1fr);gap:16px">${tb.map((x) => `<div style="text-align:center;border:1px solid #999;padding:10px;page-break-inside:avoid">${qrSvg(guestCode(code, x.token), 180)}<h2 style="margin:4px">طاولة ${x.label}</h2><div>افتح برنامج نوديفا ون ← دخول كزائر ← امسح الكود</div></div>`).join('')}</body></html>`); w.document.close(); w.print(); };
+  return (<div className="pos"><div className="card"><h3>الطاولات و QR</h3><p>كل طاولة ليها QR دعوة زائر. العميل (منزّل البرنامج) يضغط "دخول كزائر" في شاشة الدخول ويمسح QR طاولته، فتفتح له قايمة المطعم ويطلب وهو قاعد، وبعد 30 دقيقة يخرج لوحده. الطلب يوصل شاشة الطلبات والمطبخ.</p>
     <div className="row"><input placeholder="اسم/رقم الطاولة أو البادئة (مثال: T)" value={label} onChange={(e) => setLabel(e.target.value)} /><input type="number" min="1" max="60" style={{ width: 90 }} value={count} onChange={(e) => setCount(e.target.value)} /><button className="pay" onClick={add}>إضافة</button>{tb.length > 0 && <button onClick={printAll}>طباعة كل الـ QR</button>}</div>{msg && <div className="msg">{msg}</div>}
-    <div className="row">رابط صفحة الطلب: <span dir="ltr">{base}</span></div></div>
-    <div className="card"><h3>QR التوصيل والاستلام (من غير طاولة)</h3><div className="row"><Qr text={menuUrl(base, code)} size={150} /><p>حطه على الفاترينة أو السوشيال: العميل يطلب توصيل ويحدد مكانه على الخريطة.</p></div></div>
-    <div className="grid">{tb.map((x) => <div key={x.id} className="tile" style={{ alignItems: 'center' }}><Qr text={menuUrl(base, code, x.token)} size={150} /><b>طاولة {x.label}</b><button className="danger" onClick={async () => { if (confirmDel(x.label)) { await db().from('dining_tables').delete().eq('id', x.id); load(); } }}>حذف</button></div>)}</div></div>);
+    </div>
+    
+    <div className="grid">{tb.map((x) => <div key={x.id} className="tile" style={{ alignItems: 'center' }}><Qr text={guestCode(code, x.token)} size={150} /><b>طاولة {x.label}</b><button className="danger" onClick={async () => { if (confirmDel(x.label)) { await db().from('dining_tables').delete().eq('id', x.id); load(); } }}>حذف</button></div>)}</div></div>);
 }
 function Delivery({ ctx }: { ctx: Ctx }) {
   const { orders } = useOrders(false); const drivers = useDrivers(); const t = useT();
