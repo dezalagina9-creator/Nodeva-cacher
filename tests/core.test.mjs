@@ -147,3 +147,4 @@ test('wedge: قارئ سريع يتقبل والكتابة البطيئة لا',
   let s = C.wedgeInit(); let t = 0; let code; for (const ch of '6221031000014') { const r = C.wedgeKey(s, ch, (t += 10)); s = r.next; } let r = C.wedgeKey(s, 'Enter', t + 10); assert.equal(r.code, '6221031000014');
   s = C.wedgeInit(); t = 0; for (const ch of '1234') { s = C.wedgeKey(s, ch, (t += 300)).next; } assert.equal(C.wedgeKey(s, 'Enter', t + 300).code, undefined);
 });
+test('adms: بصمة الجهاز الحقيقية بتتفهم', () => { const p = C.parseAdmsAttlog('101\t2026-12-20 08:55:03\t0\t1\t\t0\t0\n'); assert.deepEqual(p, [{ pin: '101', ts: '2026-12-20 08:55:03' }]); });

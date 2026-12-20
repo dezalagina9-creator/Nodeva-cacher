@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { dailyPunches, monthStats, payroll, parseLogFile, toMinor, fmt, hasScreen, WEEKDAYS, type MonthStats, type SalaryBasis } from '../core';
 import { db } from './cloud';
 import { printHtml } from './hw';
+import { hasBridge, bridgeInfo, pendingSerials } from './bridge';
 import type { Ctx } from './session';
 type Emp = { id: string; branch_id: string | null; code: string | null; name: string; job_title: string | null; salary: number; fingerprint_pin: string | null; hire_date: string | null; is_active: boolean };
 const ymd = (d: Date) => d.toISOString().slice(0, 10);
@@ -25,13 +26,14 @@ const BRANDS = ['ZKTeco', 'Hikvision', 'Suprema', 'Anviz', 'Realand', 'Virdi', '
 function Devices({ ctx }: { ctx: Ctx }) {
   const empty = { name: '', brand: 'ZKTeco', model: '', serial: '', ip: '', port: '4370', comm: '', loc: '', notes: '', branch: ctx.profile.branch_ids?.[0] || ctx.branches[0]?.id || '' };
   const [devs, setDevs] = useState<any[]>([]); const [pend, setPend] = useState<any[]>([]); const [f, setF] = useState(empty); const [edit, setEdit] = useState<string | null>(null); const [msg, setMsg] = useState('');
-  const load = async () => { setDevs((await db().from('att_devices').select('*').order('created_at')).data || []); setPend((await db().from('att_pending_devices').select('*')).data || []); }; useEffect(() => { load(); }, []);
+  const load = async () => { setDevs((await db().from('att_devices').select('*').order('created_at')).data || []); const cloud = ((await db().from('att_pending_devices').select('*')).data || []) as any[]; const local = [...pendingSerials.keys()].filter((sn) => !cloud.some((c) => c.serial_no === sn)).map((sn) => ({ serial_no: sn })); setPend([...cloud, ...local]); };
+  useEffect(() => { load(); const h = () => load(); window.addEventListener('adms-pending', h); return () => window.removeEventListener('adms-pending', h); }, []);
   const row = (serial: string, name: string) => ({ name: name || f.name || 'جهاز بصمة', brand: f.brand, model: f.model || null, serial_no: serial || null, ip_address: f.ip || null, port: f.port ? Number(f.port) : null, comm_key: f.comm || null, location: f.loc || null, notes: f.notes || null, branch_id: f.branch || null, protocol: serial ? 'adms' : 'manual' });
   const save = async (serial: string, name: string) => {
     if (!name && !f.name.trim()) return setMsg('اكتب اسم الجهاز');
     const r = edit ? await db().from('att_devices').update(row(serial, name)).eq('id', edit) : await db().from('att_devices').insert({ tenant_id: ctx.profile.tenant_id, ...row(serial, name) });
     if (r.error) return setMsg(r.error.message.includes('attdev_serial_uq') ? 'الرقم التسلسلي مسجّل لجهاز تاني' : r.error.message);
-    if (serial) await db().from('att_pending_devices').delete().eq('serial_no', serial); setF(empty); setEdit(null); setMsg(edit ? 'اتحدّث الجهاز' : 'اتضاف الجهاز'); load();
+    if (serial) { pendingSerials.delete(serial); await db().from('att_pending_devices').delete().eq('serial_no', serial); } setF(empty); setEdit(null); setMsg(edit ? 'اتحدّث الجهاز' : 'اتضاف الجهاز'); load();
   };
   const startEdit = (d: any) => { setEdit(d.id); setF({ name: d.name || '', brand: d.brand || 'ZKTeco', model: d.model || '', serial: d.serial_no || '', ip: d.ip_address || '', port: d.port ? String(d.port) : '', comm: d.comm_key || '', loc: d.location || '', notes: d.notes || '', branch: d.branch_id || '' }); window.scrollTo(0, 0); };
   const toggle = async (d: any) => { await db().from('att_devices').update({ is_active: !d.is_active }).eq('id', d.id); load(); };
@@ -50,14 +52,15 @@ function Devices({ ctx }: { ctx: Ctx }) {
 }
 
 const Copy = ({ label, value }: { label: string; value: string }) => { const [ok, setOk] = useState(false); return (<div className="row"><span style={{ minWidth: 150 }}>{label}</span><code dir="ltr" style={{ wordBreak: 'break-all' }}>{value}</code><button onClick={async () => { try { await navigator.clipboard.writeText(value); setOk(true); setTimeout(() => setOk(false), 1500); } catch { /* */ } }}>{ok ? 'اتنسخ' : 'نسخ'}</button></div>); };
-/** الإعدادات اللي المشتري يكتبها جوه جهاز البصمة نفسه (قائمة Cloud Server / ADMS) */
+/** الإعدادات اللي المشتري يكتبها جوه جهاز البصمة نفسه: عنوان الكمبيوتر على الشبكة المحلية (من غير دومين) */
 function DeviceSetup() {
-  const [host, setHost] = useState(() => { try { return localStorage.getItem('nodeva-iclock-host') || ''; } catch { return ''; } });
-  return (<div className="card"><h4>الإعدادات اللي تتكتب جوه الجهاز نفسه</h4><p>من قائمة الجهاز: الاتصال ← إعدادات السحابة (Cloud Server / ADMS)، واكتب القيم دي:</p>
-    <input dir="ltr" placeholder="عنوان الاستقبال (دومين الوسيط بعد نشره، مثال: att.mycompany.com)" value={host} onChange={(e) => { setHost(e.target.value); try { localStorage.setItem('nodeva-iclock-host', e.target.value); } catch { /* */ } }} />
-    <Copy label="عنوان السيرفر (Server Address)" value={host || 'اكتب الدومين فوق'} /><Copy label="المنفذ (Port)" value="443 (HTTPS) أو 80 (HTTP)" /><Copy label="المسار (يتحط تلقائي من الجهاز)" value="/iclock/cdata" /><Copy label="البروتوكول" value="ADMS / Push SDK (Cloud Server)" />
-    <Copy label="الإرسال الفوري (Realtime)" value="تشغيل" /><Copy label="فاصل الإرسال" value="1 دقيقة" /><Copy label="الرقم التسلسلي SN" value="بيتبعت تلقائي. اكتبه في حقل SN فوق عشان الجهاز يتربط" />
-    <small>مهم: الأجهزة بتنادي على المسار /iclock/cdata ثابت، فمحتاجة وسيط بسيط (ملفات جاهزة في مجلد proxy بالمستودع) يحوّل الطلبات لدالة iclock. الأجهزة اللي مفيهاش خيار السحابة: صدّر الحضور من الجهاز بفلاشة واستورده من «سجل الحضور».</small></div>);
+  const [info, setInfo] = useState<{ port: number; ips: string[] } | null>(null);
+  useEffect(() => { if (hasBridge()) bridgeInfo().then(setInfo).catch(() => {}); }, []);
+  if (!hasBridge()) return (<div className="card"><h4>الربط التلقائي بالجهاز</h4><p>الاستقبال التلقائي من جهاز البصمة بيشتغل من نسخة الويندوز المثبّتة على كمبيوتر المتجر (متصل بنفس شبكة الجهاز). من هنا على التليفون تقدر تضيف الأجهزة وتستورد ملف الحضور من «سجل الحضور».</p></div>);
+  return (<div className="card"><h4>الإعدادات اللي تتكتب جوه الجهاز نفسه</h4><p>من قائمة الجهاز: الاتصال ← إعدادات السحابة (Cloud Server / ADMS)، واكتب القيم دي. الكمبيوتر ده لازم يفضل شغّال والبرنامج مفتوح ومسجّل دخول.</p>
+    {(info?.ips || []).map((ip) => <Copy key={ip} label="عنوان السيرفر (IP الكمبيوتر)" value={ip} />)}{!info?.ips?.length && <div className="msg">الكمبيوتر مش متصل بشبكة.</div>}
+    <Copy label="المنفذ (Port)" value={String(info?.port || 8081)} /><Copy label="البروتوكول" value="ADMS / Push (HTTP عادي، من غير HTTPS)" /><Copy label="الإرسال الفوري (Realtime)" value="تشغيل" />
+    <small>أول مرة هيطلب ويندوز السماح للبرنامج بالشبكة: اضغط Allow. الجهاز بيبعت رقمه التسلسلي لوحده، وبيظهر هنا «بانتظار الاعتماد».</small></div>);
 }
 
 function Attendance({ ctx }: { ctx: Ctx }) {

@@ -4,6 +4,7 @@ import { allowedScreens, MODULES, usernameFromEmail } from '../core';
 import { loadCfg, saveCfg, clearCfg, resetClient, db, isBaked } from './cloud';
 import { signIn, signOut, offlineLogin, setDevicePin, hasDevicePin, cachedEmail, loadContext, type Ctx } from './session';
 import Pos from './Pos'; import Reports from './Reports'; import Admin from './Admin'; import Products from './Products'; import Invoices from './Invoices'; import Stocktake from './Stocktake'; import BarcodePrint from './BarcodePrint'; import Hr from './Hr'; import Hardware from './Hardware'; import StockView from './StockView';
+import { useAdmsBridge } from './bridge';
 import './style.css';
 
 function Setup({ done }: { done: () => void }) {
@@ -30,6 +31,7 @@ function Login({ onCtx, reset }: { onCtx: (c: Ctx) => void; reset: () => void })
 function App() {
   const [cfg, setCfg] = useState(!!loadCfg()); const [ctx, setCtx] = useState<Ctx | null>(null); const [tab, setTab] = useState(''); const [boot, setBoot] = useState(true);
   useEffect(() => { (async () => { try { if (cfg && navigator.onLine) { const { data } = await db().auth.getSession(); if (data.session?.user.email) setCtx(await loadContext(data.session.user.email)); } } catch { /* login */ } setBoot(false); })(); }, [cfg]);
+  useAdmsBridge(ctx);
   const role = ctx?.profile.role;
   const allowed = ctx ? allowedScreens(role!, ctx.profile.screens) : [];
   const tabs: [string, string][] = !ctx ? [] : role === 'super_admin' ? [['admin', 'الشركات والمستخدمين']] : MODULES.flatMap((m) => m.screens.filter((s) => allowed.includes(s.key) && !(s.key.startsWith('rep_') && s.key !== 'rep_sales')).map((s) => [s.key, s.key === 'rep_sales' ? 'التقارير' : s.name] as [string, string]));

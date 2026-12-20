@@ -1,9 +1,20 @@
-const { app, BrowserWindow, dialog } = require('electron');
-const path = require('path');
+const { app, BrowserWindow, dialog, ipcMain } = require('electron');
+const path = require('path'); const http = require('http'); const os = require('os');
+// ===== مستقبل البصمة المحلي (ADMS) داخل البرنامج: الجهاز يبعت لـ IP الكمبيوتر مباشرة، من غير دومين ولا إنترنت للجهاز =====
+const PORT = Number(process.env.NODEVA_ADMS_PORT || 8081); let win = null; const queue = []; let ready = false;
+const emit = (m) => { if (ready && win && !win.isDestroyed()) win.webContents.send('adms', m); else queue.push(m); };
+ipcMain.on('adms-ready', () => { ready = true; while (queue.length) emit(queue.shift()); });
+ipcMain.handle('adms-info', () => ({ port: PORT, ips: Object.values(os.networkInterfaces()).flat().filter((i) => i && i.family === 'IPv4' && !i.internal).map((i) => i.address) }));
+http.createServer((req, res) => {
+  const u = new URL(req.url, 'http://x'); const sn = u.searchParams.get('SN') || ''; const send = (t) => { res.writeHead(200, { 'content-type': 'text/plain' }); res.end(t); };
+  if (req.method === 'GET' && u.pathname.endsWith('/cdata')) { if (sn) emit({ sn, hello: true }); return send(`GET OPTION FROM: ${sn}\nStamp=9999\nOPLOGStamp=9999\nErrorDelay=60\nDelay=30\nTransTimes=00:00;14:00\nTransInterval=1\nTransFlag=1111000000\nRealtime=1\nEncrypt=0\n`); }
+  if (req.method === 'POST' && u.pathname.endsWith('/cdata')) { let b = ''; req.on('data', (c) => { b += c; if (b.length > 5e6) req.destroy(); }); req.on('end', () => { if ((u.searchParams.get('table') || '').toUpperCase() === 'ATTLOG') { emit({ sn, body: b }); return send('OK: ' + b.split(/\r?\n/).filter(Boolean).length); } send('OK'); }); return; }
+  send('OK');
+}).on('error', (e) => console.error('ADMS listen', e.message)).listen(PORT, '0.0.0.0');
 // واجهات Serial / USB / Bluetooth الخاصة بالمتصفح (للطابعات وقارئات الباركود) محتاجة اختيار الجهاز من نافذة
 const pick = (title, items) => { if (!items.length) return -1; if (items.length === 1) return 0; const r = dialog.showMessageBoxSync({ type: 'question', title, message: title, buttons: [...items.slice(0, 8).map((x) => x), 'إلغاء'], cancelId: items.slice(0, 8).length }); return r >= items.slice(0, 8).length ? -1 : r; };
 function create() {
-  const w = new BrowserWindow({ width: 1280, height: 800, autoHideMenuBar: true, icon: path.join(__dirname, '..', 'build', 'icon.png'), title: 'نو ديفا كاشير', webPreferences: { contextIsolation: true, nodeIntegration: false } });
+  const w = win = new BrowserWindow({ width: 1280, height: 800, autoHideMenuBar: true, icon: path.join(__dirname, '..', 'build', 'icon.png'), title: 'نو ديفا كاشير', webPreferences: { contextIsolation: true, nodeIntegration: false, preload: path.join(__dirname, 'preload.cjs') } });
   const s = w.webContents.session;
   s.setPermissionCheckHandler(() => true); s.setDevicePermissionHandler(() => true); s.setPermissionRequestHandler((_wc, _p, cb) => cb(true));
   w.webContents.on('select-serial-port', (e, list, _wc, cb) => { e.preventDefault(); const i = pick('اختار المنفذ', list.map((p) => p.displayName || p.portName)); cb(i < 0 ? '' : list[i].portId); });

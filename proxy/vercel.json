@@ -1,1 +1,0 @@
-{ "rewrites": [ { "source": "/iclock/:path*", "destination": "https://vkauznevqsxwbwwlaptv.supabase.co/functions/v1/iclock/:path*" } ] }
