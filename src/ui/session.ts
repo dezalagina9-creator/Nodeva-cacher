@@ -1,6 +1,6 @@
 import { db, online } from './cloud';
-import { hashPin, newSalt, verifyPin, canLoginOffline, validPin, type Role } from '../core';
-export interface Profile { user_id: string; tenant_id: string | null; full_name: string | null; role: Role; branch_ids: string[] }
+import { loginToEmail, hashPin, newSalt, verifyPin, canLoginOffline, validPin, type Role } from '../core';
+export interface Profile { user_id: string; tenant_id: string | null; full_name: string | null; role: Role; branch_ids: string[]; screens: string[] | null }
 export interface Ctx { profile: Profile; email: string; hasBranches: boolean; branches: { id: string; name: string }[]; warehouseId: string | null; currency: string; offline: boolean }
 const CK = 'nodeva-ctx', PK = 'nodeva-pin';
 const save = (k: string, v: unknown) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* ignore */ } };
@@ -8,7 +8,7 @@ const read = <T,>(k: string): T | null => { try { return JSON.parse(localStorage
 
 export const loadContext = async (email: string): Promise<Ctx> => {
   const s = db(); const { data: u } = await s.auth.getUser(); if (!u.user) throw new Error('مفيش جلسة');
-  const { data: p, error } = await s.from('profiles').select('user_id,tenant_id,full_name,role,branch_ids').eq('user_id', u.user.id).single();
+  const { data: p, error } = await s.from('profiles').select('user_id,tenant_id,full_name,role,branch_ids,screens').eq('user_id', u.user.id).single();
   if (error || !p) throw new Error('الحساب ده مش متسجّل في أي شركة. كلّم مدير النظام.');
   let hasBranches = false, currency = 'EGP'; let branches: { id: string; name: string }[] = []; let warehouseId: string | null = null;
   if (p.tenant_id) {
@@ -22,13 +22,13 @@ export const loadContext = async (email: string): Promise<Ctx> => {
   const ctx: Ctx = { profile: p as Profile, email, hasBranches, branches, warehouseId, currency, offline: false };
   save(CK, { ...ctx, offline: undefined }); return ctx;
 };
-export const signIn = async (email: string, password: string): Promise<Ctx> => { const { error } = await db().auth.signInWithPassword({ email, password }); if (error) throw new Error('الإيميل أو كلمة السر غلط'); return loadContext(email); };
+export const signIn = async (login: string, password: string): Promise<Ctx> => { const email = loginToEmail(login); const { error } = await db().auth.signInWithPassword({ email, password }); if (error) throw new Error('اسم المستخدم أو كلمة السر غلط'); return loadContext(email); };
 export const signOut = async () => { try { await db().auth.signOut(); } catch { /* offline */ } };
 /** يُسأل مرة بعد أول دخول أونلاين لغير المالي، ويتخزّن مجزّأ على الجهاز */
 export const setDevicePin = async (email: string, pin: string) => { if (!validPin(pin)) throw new Error('الرقم السري 4 إلى 8 أرقام'); const salt = newSalt(); save(PK, { email, salt, hash: await hashPin(pin, salt) }); };
 export const hasDevicePin = (email: string) => read<{ email: string }>(PK)?.email === email;
-export const offlineLogin = async (email: string, pin: string): Promise<Ctx> => {
-  const c = read<Ctx>(CK); const k = read<{ email: string; salt: string; hash: string }>(PK);
+export const offlineLogin = async (login: string, pin: string): Promise<Ctx> => {
+  const email = loginToEmail(login); const c = read<Ctx>(CK); const k = read<{ email: string; salt: string; hash: string }>(PK);
   if (!c || !k || k.email !== email || c.email !== email) throw new Error('الدخول بدون إنترنت غير مفعّل على الجهاز ده. ادخل أونلاين مرة الأول.');
   if (!canLoginOffline(c.profile.role)) throw new Error('حساب المدير المالي يحتاج إنترنت.');
   if (!(await verifyPin(pin, k.salt, k.hash))) throw new Error('الرقم السري غلط');

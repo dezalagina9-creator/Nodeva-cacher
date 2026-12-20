@@ -13,7 +13,8 @@
     "react": "^18.3.1",
     "react-dom": "^18.3.1",
     "@supabase/supabase-js": "^2.45.0",
-    "@capacitor/core": "^7.0.0"
+    "@capacitor/core": "^7.0.0",
+    "jsbarcode": "^3.11.6"
   },
   "devDependencies": {
     "@types/react": "^18.3.3",
@@ -24,5 +25,21 @@
     "vite": "^5.4.0",
     "@capacitor/cli": "^7.0.0",
     "@capacitor/android": "^7.0.0"
+  },
+  "main": "electron/main.cjs",
+  "build": {
+    "appId": "com.nodeva.cashier",
+    "productName": "NodevaCashier",
+    "files": [
+      "dist/**",
+      "electron/**",
+      "package.json"
+    ],
+    "win": {
+      "target": "portable"
+    },
+    "directories": {
+      "output": "release"
+    }
   }
 }

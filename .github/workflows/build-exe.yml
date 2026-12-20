@@ -1,0 +1,24 @@
+name: build-exe
+on: { workflow_dispatch: {}, push: { branches: [main] } }
+permissions: { contents: write }
+jobs:
+  exe:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 20 }
+      - run: npm install
+      - run: npm test
+      - run: npm run build
+      - run: npm i --no-save electron@33 electron-builder@25
+      - run: npx electron-builder --win portable --publish never
+      - uses: actions/upload-artifact@v4
+        with: { name: nodeva-cashier-exe, path: release/*.exe }
+      - name: Release
+        shell: bash
+        env: { GH_TOKEN: "${{ secrets.GITHUB_TOKEN }}" }
+        run: |
+          TAG="exe-$(date +%Y%m%d-%H%M)"
+          F=$(ls release/*.exe | head -1); cp "$F" nodeva-cashier.exe
+          gh release create "$TAG" nodeva-cashier.exe --title "نو ديفا كاشير (ويندوز) $TAG" --notes "نسخة ويندوز محمولة. شغّل الملف مباشرة. غير موقّعة، ويندوز ممكن يعرض تحذير SmartScreen: اختار More info ثم Run anyway."

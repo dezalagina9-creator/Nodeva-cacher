@@ -2,6 +2,10 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { addProduct, totals, applyPromos, settle, fmt, toMinor, isValid, initScan, acceptScan, setQty, buildSale, shiftReport, type Cart, type Product, type Payment, type Method } from '../core';
 import { addOutbox, deviceId, nextSeq, getShift, setShift, localProducts, refreshProducts, syncNow, pendingCount } from './store';
 import { put, all } from './db';
+import { useWedge } from './useWedge';
+import CameraScanner from './CameraScanner';
+import { printReceipt, type ReceiptData } from './receipt';
+import { loadHw } from './hw';
 import type { Ctx } from './session';
 
 const METHODS: [Method, string][] = [['cash', 'نقدي'], ['card', 'كارت'], ['wallet', 'محفظة']];
@@ -13,7 +17,7 @@ export default function Pos({ ctx }: { ctx: Ctx }) {
   const [isReturn, setIsReturn] = useState(false); const [shift, setShiftState] = useState<{ id: string; seq: number; opening: number; branchId: string } | null>(null);
   const [opening, setOpening] = useState(''); const [counted, setCounted] = useState(''); const [closing, setClosing] = useState(false);
   const scan = useRef(initScan()); const inp = useRef<HTMLInputElement>(null);
-  const [held, setHeld] = useState<Cart[]>([]);
+  const [held, setHeld] = useState<Cart[]>([]); const [cam, setCam] = useState(false);
 
   const reload = async () => { setProducts(await localProducts()); setPending(await pendingCount()); setShiftState(await getShift()); };
   useEffect(() => { reload(); if (navigator.onLine) refreshProducts().then(reload).catch(() => setMsg('تعذّر تحديث المنتجات، شغّال بآخر نسخة محفوظة')); }, []);
@@ -27,6 +31,7 @@ export default function Pos({ ctx }: { ctx: Ctx }) {
     const p = byCode.get(raw.trim()); if (!p) { setMsg((isValid(raw) ? 'باركود غير مسجّل: ' : 'باركود غير صالح: ') + raw); return; }
     setMsg(''); setCart((c) => addProduct(c, p));
   };
+  useWedge(onScan, !!shift && !closing);
   const openShift = async () => {
     if (!branchId) { setMsg('مفيش فرع متربط بحسابك'); return; }
     const id = crypto.randomUUID(); const seq = (await all<any>('kv')).filter((x) => String(x.k).startsWith('seq:')).length + 1;
@@ -43,6 +48,9 @@ export default function Pos({ ctx }: { ctx: Ctx }) {
       const sale = buildSale(priced, all2, { id, branchId, warehouseId: ctx.warehouseId, shiftId: shift!.id, device: await deviceId(), shiftSeq: shift!.seq, seq, uuid: () => crypto.randomUUID(), costs: Object.fromEntries(products.filter((p) => p.cost != null).map((p) => [p.id, p.cost!])) }, 0, { isReturn });
       await addOutbox({ id: 'sale-' + id, table: 'sale', op: 'insert', createdAt: Date.now(), payload: sale });
       await put('kv', { k: 'inv:' + id, v: { total: sale.total, payments: all2, change: sale.change_given, isReturn, shift: shift!.id } });
+      const hw = loadHw(); const rc: ReceiptData = { store: hw.storeName, branch: ctx.branches.find((b) => b.id === branchId)?.name || '', invoiceNo: sale.invoice_no, at: new Date().toLocaleString('ar-EG'), cashier: ctx.profile.full_name || '', lines: priced.lines, totals: t, payments: all2, change: sale.change_given, isReturn, footer: hw.footer, currency: ctx.currency };
+      await put('kv', { k: 'rcpt:' + id, v: { ...rc, shift: shift!.id } });
+      if (hw.autoPrint) printReceipt(rc).catch((e) => setMsg('تعذّرت الطباعة: ' + e.message));
       setMsg(`تمت العملية ${sale.invoice_no}. الباقي ${fmt(sale.change_given)}`); setCart({ lines: [] }); setPays([]); setAmt(''); inp.current?.focus(); setPending(await pendingCount());
       if (navigator.onLine) syncNow().then(async () => setPending(await pendingCount()));
     } catch (e: any) { setMsg(e.message); }
@@ -57,7 +65,8 @@ export default function Pos({ ctx }: { ctx: Ctx }) {
 
   if (!shift) return (<div className="card"><h3>فتح وردية</h3><p>العهدة الافتتاحية في الدرج:</p><input inputMode="decimal" value={opening} onChange={(e) => setOpening(e.target.value)} placeholder="0" /><button className="pay" onClick={openShift}>فتح الوردية</button>{msg && <div className="msg">{msg}</div>}</div>);
   return (<div className="pos">
-    <div className="bar"><span>معلّق للمزامنة: {pending}</span><span>{ctx.offline || !navigator.onLine ? '⚫ أوفلاين' : '🟢 أونلاين'}</span><button onClick={doSync}>مزامنة</button><button onClick={() => setClosing(true)}>قفل الوردية</button></div>
+    <div className="bar"><span>معلّق للمزامنة: {pending}</span><span>{ctx.offline || !navigator.onLine ? '⚫ أوفلاين' : '🟢 أونلاين'}</span><button onClick={doSync}>مزامنة</button><button onClick={() => setCam(!cam)}>كاميرا</button><button onClick={() => setClosing(true)}>قفل الوردية</button></div>
+    {cam && <CameraScanner onCode={onScan} onClose={() => setCam(false)} />}
     {closing && <div className="card"><h3>قفل الوردية</h3><p>عدّ النقدي اللي في الدرج:</p><input inputMode="decimal" value={counted} onChange={(e) => setCounted(e.target.value)} /><button className="pay" onClick={closeShift}>تأكيد القفل</button><button onClick={() => setClosing(false)}>رجوع</button></div>}
     <input ref={inp} autoFocus className="scan" placeholder="امسح الباركود أو اكتبه واضغط Enter" value={code} onChange={(e) => setCode(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') { onScan(code); setCode(''); } }} />
     <div className="row"><label><input type="checkbox" checked={isReturn} onChange={(e) => setIsReturn(e.target.checked)} /> وضع المرتجع</label>

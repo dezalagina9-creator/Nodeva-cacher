@@ -103,3 +103,47 @@ test('pin: تجزئة + تحقق + منع الأوفلاين للمالي', asyn
   const salt = C.newSalt(); const h = await C.hashPin('1234', salt); assert.equal(await C.verifyPin('1234', salt, h), true); assert.equal(await C.verifyPin('1235', salt, h), false);
   assert.equal(C.canLoginOffline('cashier'), true); assert.equal(C.canLoginOffline('cfo'), false); assert.equal(C.validPin('12'), false); assert.equal(C.validPin('123456'), true);
 });
+test('login: اسم مستخدم + كود الشركة', () => {
+  assert.equal(C.loginToEmail('Ahmed@Mall1'), 'ahmed@mall1.nodeva.app'); assert.equal(C.loginToEmail('boss'), 'boss@platform.nodeva.app'); assert.equal(C.loginToEmail('me@gmail.com'), 'me@gmail.com');
+  assert.throws(() => C.loginToEmail('a b@x')); assert.throws(() => C.loginToEmail('')); assert.equal(C.usernameFromEmail('ahmed@mall1.nodeva.app'), 'ahmed@mall1');
+});
+test('screens: افتراضي حسب الدور وتخصيص لكل موظف', () => {
+  assert.ok(C.hasScreen('cashier', null, 'pos')); assert.ok(!C.hasScreen('cashier', null, 'hr_payroll')); assert.ok(C.hasScreen('storekeeper', null, 'stocktake'));
+  assert.ok(C.hasScreen('cashier', ['pos', 'barcode_print'], 'barcode_print')); assert.ok(!C.hasScreen('cashier', ['barcode_print'], 'pos')); assert.deepEqual(C.allowedScreens('cashier', ['pos', 'fake']), ['pos']);
+});
+test('stocktake: جرد كامل بيطلع العجز والزيادة', () => {
+  const sys = { a: 10, b: 5, c: 3 }; let l = []; l = C.addCount(l, 'a', 8, 'count'); l = C.addCount(l, 'b', 7, 'count'); l = C.addCount(l, 'x', 2, 'count');
+  const full = C.computeVariance(sys, l, true); const g = (id) => full.find((v) => v.productId === id);
+  assert.equal(g('a').diff, -2); assert.equal(g('a').status, 'short'); assert.equal(g('b').status, 'over'); assert.equal(g('c').diff, -3); assert.equal(g('x').system, 0);
+  assert.equal(C.computeVariance(sys, l, false).find((v) => v.productId === 'c'), undefined);
+});
+test('stocktake: الهالك يتنقل والإعدام يخرج والمجموع متوازن', () => {
+  const sys = { a: 10 }; let l = C.addCount([], 'a', 6, 'count'); l = C.addCount(l, 'a', 3, 'damage'); l = C.addCount(l, 'a', 1, 'destroy');
+  const v = C.computeVariance(sys, l, true); assert.equal(v[0].physical, 10); assert.equal(v[0].diff, 0);
+  let n = 0; const m = C.buildStocktakeMoves(v, 'BR', 'DM', () => 'm' + ++n); const net = (w) => m.filter((x) => x.warehouseId === w).reduce((s, x) => s + x.qty, 0);
+  assert.equal(net('BR'), -4); assert.equal(net('DM'), 3); assert.ok(m.every((x) => x.kind !== 'count')); assert.equal(m.filter((x) => x.kind === 'destroy').length, 1);
+});
+test('stocktake: كمية بالتحديد وتعديلها', () => { let l = C.addCount([], 'a', 5, 'count'); l = C.addCount(l, 'a', 2, 'count'); assert.equal(l[0].qty, 7); l = C.setCountQty(l, 'a', 'count', 3); assert.equal(l[0].qty, 3); l = C.setCountQty(l, 'a', 'count', 0); assert.equal(l.length, 0); });
+test('attendance: ADMS و CSV وصيغ التاريخ', () => {
+  const p = C.parseAdmsAttlog('12\t2026-11-02 08:01:10\t0\t1\t0\n12\t2026-11-02 17:05:00\t1\t1\t0\n'); assert.equal(p.length, 2); assert.equal(p[0].pin, '12');
+  const c = C.parseLogFile('pin,time\n7,02/11/2026 08:30\n7;2026-11-03 09:00:00\n8,2026-11-03,10:15'); assert.deepEqual(c.map((x) => x.ts), ['2026-11-02 08:30:00', '2026-11-03 09:00:00', '2026-11-03 10:15:00']);
+});
+test('attendance: حضور/انصراف يومي', () => {
+  const d = C.dailyPunches(['2026-11-02 08:00:00', '2026-11-02 17:00:00', '2026-11-02 08:00:00', '2026-11-03 09:00:00']); assert.deepEqual(d, [{ date: '2026-11-02', in: '08:00', out: '17:00' }, { date: '2026-11-03', in: '09:00', out: undefined }]);
+});
+test('attendance: الغياب بيستثني الجمعة والعطلات ولحد النهارده بس', () => {
+  assert.equal(C.weekdayOf('2026-11-06'), 5);
+  const present = new Set(['2026-11-01', '2026-11-02', '2026-11-04']);
+  const s = C.monthStats(2026, 11, [5], ['2026-11-03'], present, '2026-11-08'); // نوفمبر 2026: الجمعات 6،13،20،27
+  assert.equal(s.scheduledDays, 30 - 4 - 1); assert.equal(s.presentDays, 3); assert.deepEqual(s.absentDates.map((a) => a.date), ['2026-11-05', '2026-11-07', '2026-11-08']); assert.equal(s.absentDates[0].weekday, 'الخميس');
+});
+test('payroll: خصم الغياب أوتوماتيك', () => {
+  const s = { year: 2026, month: 11, scheduledDays: 25, presentDays: 22, absentDates: [{ date: 'a', weekday: 'x' }, { date: 'b', weekday: 'y' }, { date: 'c', weekday: 'z' }], presentDates: [] };
+  let p = C.payroll(300000, s, 'thirty'); assert.equal(p.dailyRate, 10000); assert.equal(p.deduction, 30000); assert.equal(p.net, 270000);
+  p = C.payroll(250000, s, 'scheduled', 5000, 1000); assert.equal(p.dailyRate, 10000); assert.equal(p.net, 250000 - 30000 + 5000 - 1000);
+  assert.equal(C.payroll(10000, { ...s, absentDates: Array(40).fill(s.absentDates[0]) }, 'thirty').net, 0);
+});
+test('wedge: قارئ سريع يتقبل والكتابة البطيئة لا', () => {
+  let s = C.wedgeInit(); let t = 0; let code; for (const ch of '6221031000014') { const r = C.wedgeKey(s, ch, (t += 10)); s = r.next; } let r = C.wedgeKey(s, 'Enter', t + 10); assert.equal(r.code, '6221031000014');
+  s = C.wedgeInit(); t = 0; for (const ch of '1234') { s = C.wedgeKey(s, ch, (t += 300)).next; } assert.equal(C.wedgeKey(s, 'Enter', t + 300).code, undefined);
+});
