@@ -1,5 +1,5 @@
 {
-  "name": "nodeva-cashier",
+  "name": "nodeva-one",
   "private": true,
   "version": "0.1.0",
   "type": "module",
@@ -14,7 +14,9 @@
     "react-dom": "^18.3.1",
     "@supabase/supabase-js": "^2.45.0",
     "@capacitor/core": "^7.0.0",
-    "jsbarcode": "^3.11.6"
+    "jsbarcode": "^3.11.6",
+    "leaflet": "^1.9.4",
+    "qrcode-generator": "^1.4.4"
   },
   "devDependencies": {
     "@types/react": "^18.3.3",
@@ -24,12 +26,13 @@
     "typescript": "^5.5.4",
     "vite": "^5.4.0",
     "@capacitor/cli": "^7.0.0",
-    "@capacitor/android": "^7.0.0"
+    "@capacitor/android": "^7.0.0",
+    "@types/leaflet": "^1.9.12"
   },
   "main": "electron/main.cjs",
   "build": {
     "appId": "com.nodeva.cashier",
-    "productName": "NodevaCashier",
+    "productName": "NodevaOne",
     "files": [
       "dist/**",
       "electron/**",

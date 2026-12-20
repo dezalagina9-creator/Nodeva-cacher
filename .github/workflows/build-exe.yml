@@ -17,11 +17,11 @@ jobs:
       - run: npm i --no-save electron@33 electron-builder@25
       - run: npx electron-builder --win portable --publish never
       - uses: actions/upload-artifact@v4
-        with: { name: nodeva-cashier-exe, path: release/*.exe }
+        with: { name: nodeva-one-exe, path: release/*.exe }
       - name: Release
         shell: bash
         env: { GH_TOKEN: "${{ secrets.GITHUB_TOKEN }}" }
         run: |
           TAG="exe-$(date +%Y%m%d-%H%M)"
-          F=$(ls release/*.exe | head -1); cp "$F" nodeva-cashier.exe
-          gh release create "$TAG" nodeva-cashier.exe --title "نو ديفا كاشير (ويندوز) $TAG" --notes "نسخة ويندوز محمولة. شغّل الملف مباشرة. غير موقّعة، ويندوز ممكن يعرض تحذير SmartScreen: اختار More info ثم Run anyway."
+          F=$(ls release/*.exe | head -1); cp "$F" nodeva-one.exe
+          gh release create "$TAG" nodeva-one.exe --title "Nodeva One (ويندوز) $TAG" --notes "نسخة ويندوز محمولة. شغّل الملف مباشرة. غير موقّعة، ويندوز ممكن يعرض تحذير SmartScreen: اختار More info ثم Run anyway."

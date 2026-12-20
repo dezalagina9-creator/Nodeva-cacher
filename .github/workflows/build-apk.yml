@@ -25,21 +25,21 @@ jobs:
       - name: App icon
         run: |
           for d in mdpi hdpi xhdpi xxhdpi xxxhdpi; do cp resources/android/mipmap-$d/*.png android/app/src/main/res/mipmap-$d/; done
-          printf '<?xml version="1.0" encoding="utf-8"?>\n<resources>\n  <color name="ic_launcher_background">#0E2B5C</color>\n</resources>\n' > android/app/src/main/res/values/ic_launcher_background.xml
+          printf '<?xml version="1.0" encoding="utf-8"?>\n<resources>\n  <color name="ic_launcher_background">#0F4C5C</color>\n</resources>\n' > android/app/src/main/res/values/ic_launcher_background.xml
       - name: Camera and Bluetooth permissions
         run: |
           M=android/app/src/main/AndroidManifest.xml
-          sed -i 's#<application#<uses-permission android:name="android.permission.CAMERA" />\n    <uses-permission android:name="android.permission.BLUETOOTH" />\n    <uses-permission android:name="android.permission.BLUETOOTH_CONNECT" />\n    <uses-feature android:name="android.hardware.camera" android:required="false" />\n    <application#' $M
+          sed -i 's#<application#<uses-permission android:name="android.permission.CAMERA" />\n    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />\n    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />\n    <uses-permission android:name="android.permission.BLUETOOTH" />\n    <uses-permission android:name="android.permission.BLUETOOTH_CONNECT" />\n    <uses-feature android:name="android.hardware.camera" android:required="false" />\n    <application#' $M
           grep -n "permission" $M
       - name: Build debug APK
         working-directory: android
         run: ./gradlew assembleDebug --no-daemon
       - name: Rename
-        run: cp android/app/build/outputs/apk/debug/app-debug.apk nodeva-cashier.apk
+        run: cp android/app/build/outputs/apk/debug/app-debug.apk nodeva-one.apk
       - uses: actions/upload-artifact@v4
-        with: { name: nodeva-cashier-apk, path: nodeva-cashier.apk }
+        with: { name: nodeva-one-apk, path: nodeva-one.apk }
       - name: Publish release
         env: { GH_TOKEN: "${{ secrets.GITHUB_TOKEN }}" }
         run: |
           TAG="apk-$(date +%Y%m%d-%H%M)"
-          gh release create "$TAG" nodeva-cashier.apk --title "نو ديفا كاشير $TAG" --notes "نسخة تجريبية (debug). حمّل الملف وثبّته على الأندرويد."
+          gh release create "$TAG" nodeva-one.apk --title "Nodeva One $TAG" --notes "نسخة تجريبية (debug). حمّل الملف وثبّته على الأندرويد."

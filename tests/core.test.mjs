@@ -148,3 +148,22 @@ test('wedge: قارئ سريع يتقبل والكتابة البطيئة لا',
   s = C.wedgeInit(); t = 0; for (const ch of '1234') { s = C.wedgeKey(s, ch, (t += 300)).next; } assert.equal(C.wedgeKey(s, 'Enter', t + 300).code, undefined);
 });
 test('adms: بصمة الجهاز الحقيقية بتتفهم', () => { const p = C.parseAdmsAttlog('101\t2026-12-20 08:55:03\t0\t1\t\t0\t0\n'); assert.deepEqual(p, [{ pin: '101', ts: '2026-12-20 08:55:03' }]); });
+test('restaurant: الإجمالي ورسوم التوصيل', () => {
+  const L = [{ itemId: 'a', name: 'برجر', price: 9500, qty: 2 }, { itemId: 'b', name: 'بطاطس', price: 3000, qty: 1 }];
+  assert.deepEqual(C.orderTotals(L, 'delivery', 2500), { subtotal: 22000, deliveryFee: 2500, total: 24500 });
+  assert.equal(C.orderTotals(L, 'dine_in', 2500).total, 22000);
+});
+test('restaurant: مسار الحالات والإلغاء', () => {
+  assert.equal(C.nextStatus('delivery', 'ready'), 'out'); assert.equal(C.nextStatus('dine_in', 'ready'), 'delivered'); assert.equal(C.nextStatus('delivery', 'delivered'), null);
+  assert.ok(C.canCancel('new')); assert.ok(!C.canCancel('out')); assert.equal(C.progressPct('delivery', 'out'), 75); assert.equal(C.progressPct('delivery', 'cancelled'), 0);
+});
+test('restaurant: مسافة وزمن وصول وتليفون ورابط', () => {
+  const d = C.distanceM({ lat: 30.0444, lng: 31.2357 }, { lat: 30.0626, lng: 31.2497 }); assert.ok(d > 2000 && d < 3000);
+  assert.equal(C.etaMinutes(0), 1); assert.equal(C.etaMinutes(5000), 12);
+  assert.equal(C.normPhone('0100 123-4567'), '01001234567'); assert.equal(C.normPhone('12'), null); assert.equal(C.normPhone('+20 100 123 4567'), '+201001234567');
+  const u = C.menuUrl('https://x.github.io/app/order.html#a', 'cafe1', 'tok'); assert.deepEqual(C.parseMenuUrl(u.split('order.html')[1]), { code: 'cafe1', table: 'tok' });
+});
+test('restaurant: شاشات المطعم للمطاعم بس والطيار شاشته بس', () => {
+  assert.ok(!C.screensForBusiness(C.defaultScreens('cashier'), 'retail').includes('rs_orders')); assert.ok(C.screensForBusiness(C.defaultScreens('cashier'), 'restaurant').includes('rs_orders'));
+  assert.deepEqual(C.defaultScreens('driver'), ['rs_driver']);
+});

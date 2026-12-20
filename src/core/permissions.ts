@@ -7,6 +7,7 @@ const M: Record<Role, Perm[]> = {
   branch_manager: ['sell', 'discount', 'return', 'void', 'see_cost', 'stock_adjust', 'stock_transfer', 'close_shift', 'reports_branch', 'manage_products', 'manage_prices'],
   storekeeper: ['stock_adjust', 'stock_transfer', 'manage_products'],
   cashier: ['sell', 'close_shift'],
+  driver: [],
 };
 export const can = (role: Role, p: Perm): boolean => M[role].includes(p);
 /** نطاق التقارير: المدير المالي العام = كل الفروع، المحاسب/المدير = فرعه بس. لو الشركة فرع واحد = الفرع ده */

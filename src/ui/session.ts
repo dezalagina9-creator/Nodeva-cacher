@@ -1,7 +1,7 @@
 import { db, online } from './cloud';
 import { loginToEmail, hashPin, newSalt, verifyPin, canLoginOffline, validPin, type Role } from '../core';
 export interface Profile { user_id: string; tenant_id: string | null; full_name: string | null; role: Role; branch_ids: string[]; screens: string[] | null }
-export interface Ctx { profile: Profile; email: string; hasBranches: boolean; branches: { id: string; name: string }[]; warehouseId: string | null; currency: string; offline: boolean }
+export interface Ctx { profile: Profile; email: string; hasBranches: boolean; businessType: string; settings: any; tenantCode: string | null; branches: { id: string; name: string }[]; warehouseId: string | null; currency: string; offline: boolean }
 const CK = 'nodeva-ctx', PK = 'nodeva-pin';
 const save = (k: string, v: unknown) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* ignore */ } };
 const read = <T,>(k: string): T | null => { try { return JSON.parse(localStorage.getItem(k) || 'null'); } catch { return null; } };
@@ -10,16 +10,16 @@ export const loadContext = async (email: string): Promise<Ctx> => {
   const s = db(); const { data: u } = await s.auth.getUser(); if (!u.user) throw new Error('مفيش جلسة');
   const { data: p, error } = await s.from('profiles').select('user_id,tenant_id,full_name,role,branch_ids,screens').eq('user_id', u.user.id).single();
   if (error || !p) throw new Error('الحساب ده مش متسجّل في أي شركة. كلّم مدير النظام.');
-  let hasBranches = false, currency = 'EGP'; let branches: { id: string; name: string }[] = []; let warehouseId: string | null = null;
+  let hasBranches = false, currency = 'EGP', businessType = 'retail', settings: any = {}, tenantCode: string | null = null; let branches: { id: string; name: string }[] = []; let warehouseId: string | null = null;
   if (p.tenant_id) {
-    const { data: t } = await s.from('tenants').select('has_branches,currency,is_active').eq('id', p.tenant_id).single();
+    const { data: t } = await s.from('tenants').select('has_branches,currency,is_active,business_type,settings,code').eq('id', p.tenant_id).single();
     if (t && t.is_active === false) throw new Error('الشركة موقوفة');
-    hasBranches = !!t?.has_branches; currency = t?.currency || 'EGP';
+    hasBranches = !!t?.has_branches; currency = t?.currency || 'EGP'; businessType = t?.business_type || 'retail'; settings = t?.settings || {}; tenantCode = t?.code || null;
     const { data: b } = await s.from('branches').select('id,name').eq('is_active', true).order('name'); branches = b || [];
     const mine = p.role === 'cashier' || p.role === 'branch_manager' ? (p.branch_ids?.[0] || branches[0]?.id) : null;
     if (mine) { const { data: w } = await s.from('warehouses').select('id').eq('branch_id', mine).eq('kind', 'branch').limit(1); warehouseId = w?.[0]?.id || null; }
   }
-  const ctx: Ctx = { profile: p as Profile, email, hasBranches, branches, warehouseId, currency, offline: false };
+  const ctx: Ctx = { profile: p as Profile, email, hasBranches, businessType, settings, tenantCode, branches, warehouseId, currency, offline: false };
   save(CK, { ...ctx, offline: undefined }); return ctx;
 };
 export const signIn = async (login: string, password: string): Promise<Ctx> => { const email = loginToEmail(login); const { error } = await db().auth.signInWithPassword({ email, password }); if (error) throw new Error('اسم المستخدم أو كلمة السر غلط'); return loadContext(email); };

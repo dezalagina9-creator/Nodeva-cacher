@@ -1,0 +1,89 @@
+import { StrictMode, useEffect, useMemo, useRef, useState } from 'react';
+import { createRoot } from 'react-dom/client';
+import { db } from '../ui/cloud';
+import { Mark } from '../ui/Logo';
+import MapView, { type Pin } from '../ui/MapView';
+import { useLang, setLang, type Lang } from '../ui/i18n';
+import { fmt, orderTotals, parseMenuUrl, normPhone, progressPct, statusFlow, distanceM, etaMinutes, validLatLng, type OrderKind, type OrderStatus } from '../core';
+import '../ui/style.css';
+import './order.css';
+
+const S: Record<string, [string, string]> = {
+  closed: ['المطعم مش بيستقبل طلبات دلوقتي', 'The restaurant is not taking orders right now'], notfound: ['الرابط ده مش شغّال. امسح الـ QR تاني.', 'This link is not valid. Please scan the QR again.'],
+  loading: ['جاري التحميل…', 'Loading…'], all: ['الكل', 'All'], add: ['أضف', 'Add'], cart: ['السلة', 'Cart'], viewCart: ['شوف الطلب', 'View order'], total: ['الإجمالي', 'Total'], deliveryFee: ['رسوم التوصيل', 'Delivery fee'],
+  table: ['طاولة', 'Table'], dine: ['أطلب وأنا قاعد', 'Order to my table'], delivery: ['توصيل للبيت', 'Home delivery'], pickup: ['استلام من المطعم', 'Pickup'],
+  name: ['الاسم', 'Name'], phone: ['رقم الموبايل', 'Mobile number'], address: ['العنوان بالتفصيل', 'Full address'], notes: ['ملاحظات (اختياري)', 'Notes (optional)'], pin: ['رقم سري 4-8 أرقام', 'PIN (4-8 digits)'],
+  guest: ['كضيف (من غير حساب)', 'As guest'], login: ['برقم الموبايل', 'With my phone'], place: ['تأكيد الطلب', 'Place order'], mypos: ['استخدم موقعي', 'Use my location'], pickmap: ['اضغط على الخريطة أو اسحب الدبوس لتحديد مكانك', 'Tap the map or drag the pin to set your location'],
+  new: ['تم استلام طلبك', 'Order received'], preparing: ['بيتحضّر', 'Being prepared'], ready: ['جاهز', 'Ready'], out: ['في الطريق إليك', 'On the way'], delivered: ['تم التسليم', 'Delivered'], cancelled: ['اتلغى', 'Cancelled'],
+  order: ['طلب رقم', 'Order #'], eta: ['الوصول بعد حوالي', 'Arrives in about'], min: ['دقيقة', 'min'], orders: ['طلباتي', 'My orders'], back: ['رجوع للمنيو', 'Back to menu'], bye: ['خروج', 'Sign out'], welcome: ['أهلاً', 'Hi'], note: ['ملاحظة', 'Note'],
+  e_phone_required: ['اكتب رقم موبايل صحيح', 'Enter a valid mobile number'], e_address_required: ['حدد مكانك على الخريطة أو اكتب العنوان', 'Set your location on the map or type your address'], e_wrong_pin: ['الرقم السري غلط', 'Wrong PIN'], e_closed: ['المطعم مقفول دلوقتي', 'The restaurant is closed right now'], e_item_unavailable: ['صنف في طلبك مبقاش متاح، حدّث المنيو', 'An item is no longer available. Please refresh.'], e_bad_input: ['راجع الموبايل والرقم السري', 'Check phone and PIN'], e_bad_table: ['الطاولة غير صالحة، امسح الـ QR تاني', 'Invalid table, please scan again'],
+};
+const useTx = () => { const l = useLang(); return (k: string) => (S[k] || [k, k])[l === 'ar' ? 0 : 1]; };
+const LS = { get: (k: string) => { try { return localStorage.getItem(k); } catch { return null; } }, set: (k: string, v: string) => { try { localStorage.setItem(k, v); } catch { /* ignore */ } }, del: (k: string) => { try { localStorage.removeItem(k); } catch { /* ignore */ } } };
+interface Menu { tenant: { id: string; name: string; currency: string; delivery_fee: number; lat: number | null; lng: number | null; accepting: boolean }; table: { id: string; label: string } | null; categories: { id: string; name: string; name_en: string | null }[]; items: { id: string; category_id: string | null; name: string; name_en: string | null; description: string | null; price: number; image_url: string | null }[] }
+const nm = (l: Lang, x: { name: string; name_en: string | null }) => (l === 'en' && x.name_en) || x.name;
+
+function Track({ track, tx, onBack }: { track: string; tx: (k: string) => string; onBack: () => void }) {
+  const l = useLang(); const [o, setO] = useState<any>(null); const [bad, setBad] = useState(false);
+  useEffect(() => { let on = true; const f = async () => { const { data, error } = await db().rpc('rs_track', { p_track: track }); if (!on) return; if (error || !data) setBad(true); else setO(data); }; f(); const i = setInterval(f, 5000); return () => { on = false; clearInterval(i); }; }, [track]);
+  if (bad) return <div className="msg">{tx('notfound')}</div>; if (!o) return <p>{tx('loading')}</p>;
+  const kind = o.kind as OrderKind; const st = o.status as OrderStatus; const flow = statusFlow(kind); const cust = validLatLng({ lat: o.lat, lng: o.lng }) ? { lat: o.lat, lng: o.lng } : null; const d = o.driver && validLatLng(o.driver) ? o.driver : null;
+  const eta = d && cust ? etaMinutes(distanceM(d, cust)) : null;
+  const pins: Pin[] = [...(cust ? [{ id: 'c', ...cust, label: '📍', color: '#f2a33a' }] : []), ...(d ? [{ id: 'd', lat: d.lat, lng: d.lng, label: '🛵 ' + (d.name || ''), color: '#1b8a57' }] : [])];
+  return (<div className="track"><h3>{tx('order')}{o.order_no}</h3>
+    <div className="steps">{flow.map((s, i) => <div key={s} className={'step' + (flow.indexOf(st) >= i && st !== 'cancelled' ? ' on' : '')}><i>{i + 1}</i><span>{tx(s)}</span></div>)}</div>
+    <div className="bar"><div style={{ width: progressPct(kind, st) + '%' }} /></div>
+    <h3 className={'now ' + st}>{tx(st)}</h3>
+    {st === 'out' && eta != null && <p><b>{tx('eta')} {eta} {tx('min')}</b></p>}
+    {pins.length > 0 && (st === 'out' || kind === 'delivery') && <MapView pins={pins} height={260} />}
+    <ul>{o.items.map((i: any, k: number) => <li key={k}>{i.qty} × {i.name} — {fmt(i.price * i.qty, 'EGP')}</li>)}</ul>
+    <p>{o.delivery_fee > 0 && <>{tx('deliveryFee')}: {fmt(o.delivery_fee, 'EGP')} · </>}<b>{tx('total')}: {fmt(o.total, 'EGP')}</b></p><button onClick={onBack}>{tx('back')}</button><span style={{ display: 'none' }}>{l}</span></div>);
+}
+
+function App() {
+  const l = useLang(); const tx = useTx(); const { code, table } = useMemo(() => parseMenuUrl(location.search), []);
+  const [menu, setMenu] = useState<Menu | null | undefined>(undefined); const [cat, setCat] = useState(''); const [cart, setCart] = useState<Record<string, number>>({}); const [view, setView] = useState<'menu' | 'checkout' | 'track' | 'orders'>('menu'); const [track, setTrack] = useState(LS.get('nv-track') || '');
+  const [kind, setKind] = useState<OrderKind>(table ? 'dine_in' : 'delivery'); const [name, setName] = useState(LS.get('nv-name') || ''); const [phone, setPhone] = useState(LS.get('nv-phone') || ''); const [addr, setAddr] = useState(''); const [notes, setNotes] = useState(''); const [pt, setPt] = useState<{ lat: number; lng: number } | null>(null);
+  const [mode, setMode] = useState<'guest' | 'login'>(LS.get('nv-cust') ? 'login' : 'guest'); const [pin, setPin] = useState(''); const [cust, setCust] = useState<string>(LS.get('nv-cust') || ''); const [err, setErr] = useState(''); const [busy, setBusy] = useState(false); const [my, setMy] = useState<any[]>([]);
+  useEffect(() => { if (!code) return setMenu(null); db().rpc('rs_public_menu', { p_code: code, p_table: table }).then(({ data, error }) => setMenu(error ? null : (data as Menu | null))); }, []);
+  useEffect(() => { if (view === 'orders' && cust) db().rpc('rs_my_orders', { p_customer: cust }).then(({ data }) => setMy((data as any[]) || [])); }, [view, cust]);
+  if (menu === undefined) return <div className="o-wrap"><p>{tx('loading')}</p></div>;
+  if (!menu) return <div className="o-wrap"><div className="msg">{tx('notfound')}</div></div>;
+  const lines = menu.items.filter((i) => cart[i.id] > 0).map((i) => ({ itemId: i.id, name: i.name, price: i.price, qty: cart[i.id] }));
+  const tot = orderTotals(lines, kind, menu.tenant.delivery_fee); const count = lines.reduce((a, b) => a + b.qty, 0); const cur = menu.tenant.currency || 'EGP';
+  const inc = (id: string, d: number) => setCart((c) => { const v = Math.max(0, (c[id] || 0) + d); const n = { ...c }; if (v) n[id] = v; else delete n[id]; return n; });
+  const locate = () => navigator.geolocation?.getCurrentPosition((p) => setPt({ lat: p.coords.latitude, lng: p.coords.longitude }), (e) => setErr(e.message), { enableHighAccuracy: true });
+  const place = async () => {
+    setErr(''); setBusy(true);
+    try {
+      const ph = kind === 'dine_in' ? normPhone(phone) : normPhone(phone); if (kind !== 'dine_in' && !ph) throw new Error('e_phone_required');
+      let ct = cust;
+      if (mode === 'login') { if (!ph) throw new Error('e_phone_required'); const { data, error } = await db().rpc('rs_customer_auth', { p_code: code, p_phone: ph, p_pin: pin, p_name: name }); if (error) throw new Error('e_' + error.message); ct = (data as any).token; setCust(ct); LS.set('nv-cust', ct); if ((data as any).name && !name) setName((data as any).name); }
+      const { data, error } = await db().rpc('rs_place_order', { p_code: code, p_table: kind === 'dine_in' ? table : null, p_kind: kind, p_name: name || null, p_phone: ph, p_address: kind === 'delivery' ? addr || null : null, p_lat: kind === 'delivery' && pt ? pt.lat : null, p_lng: kind === 'delivery' && pt ? pt.lng : null, p_notes: notes || null, p_items: lines.map((x) => ({ id: x.itemId, qty: x.qty })), p_customer: ct || null });
+      if (error) throw new Error('e_' + error.message);
+      const r = data as any; LS.set('nv-track', r.track); LS.set('nv-name', name); if (ph) LS.set('nv-phone', ph); setTrack(r.track); setCart({}); setView('track');
+    } catch (e: any) { const k = String(e.message); setErr(S[k] ? tx(k) : k); } finally { setBusy(false); }
+  };
+  const shown = menu.items.filter((i) => !cat || i.category_id === cat);
+  return (<div className="o-wrap"><header className="o-head"><Mark size={34} /><div><b>{menu.tenant.name}</b>{menu.table && <div><small>{tx('table')} {menu.table.label}</small></div>}</div><span className="sp" />
+    {cust && <button onClick={() => setView('orders')}>{tx('orders')}</button>}{track && view !== 'track' && <button onClick={() => setView('track')}>{tx('order')}</button>}<button onClick={() => setLang(l === 'ar' ? 'en' : 'ar')}>{l === 'ar' ? 'EN' : 'عربي'}</button></header>
+    {!menu.tenant.accepting && <div className="msg">{tx('closed')}</div>}
+    {view === 'menu' && <><div className="cats"><button className={!cat ? 'on' : ''} onClick={() => setCat('')}>{tx('all')}</button>{menu.categories.map((c) => <button key={c.id} className={cat === c.id ? 'on' : ''} onClick={() => setCat(c.id)}>{nm(l, c)}</button>)}</div>
+      <div className="items">{shown.map((i) => <div key={i.id} className="item">{i.image_url && <img src={i.image_url} alt="" loading="lazy" />}<div className="info"><b>{nm(l, i)}</b>{i.description && <small>{i.description}</small>}<span className="price">{fmt(i.price, cur)}</span></div>
+        <div className="qty">{cart[i.id] ? <><button onClick={() => inc(i.id, -1)}>−</button><b>{cart[i.id]}</b><button onClick={() => inc(i.id, 1)}>+</button></> : <button className="amber" disabled={!menu.tenant.accepting} onClick={() => inc(i.id, 1)}>{tx('add')}</button>}</div></div>)}</div>
+      {count > 0 && <div className="cartbar"><span>{count} · <b>{fmt(tot.subtotal, cur)}</b></span><button className="pay" onClick={() => setView('checkout')}>{tx('viewCart')}</button></div>}</>}
+    {view === 'checkout' && <div className="co"><h3>{tx('cart')}</h3>{lines.map((x) => <div key={x.itemId} className="row"><span>{x.qty} × {x.name}</span><b style={{ marginInlineStart: 'auto' }}>{fmt(x.qty * x.price, cur)}</b></div>)}
+      <div className="row">{table && <button className={kind === 'dine_in' ? 'on' : ''} onClick={() => setKind('dine_in')}>{tx('dine')}</button>}<button className={kind === 'delivery' ? 'on' : ''} onClick={() => setKind('delivery')}>{tx('delivery')}</button><button className={kind === 'pickup' ? 'on' : ''} onClick={() => setKind('pickup')}>{tx('pickup')}</button></div>
+      <input placeholder={tx('name')} value={name} onChange={(e) => setName(e.target.value)} />{kind !== 'dine_in' || mode === 'login' ? <input dir="ltr" inputMode="tel" placeholder={tx('phone')} value={phone} onChange={(e) => setPhone(e.target.value)} /> : null}
+      {kind === 'delivery' && <><textarea rows={2} placeholder={tx('address')} value={addr} onChange={(e) => setAddr(e.target.value)} /><div className="row"><button onClick={locate}>📍 {tx('mypos')}</button><small>{tx('pickmap')}</small></div><MapView pick={pt} onPick={setPt} height={260} /></>}
+      <textarea rows={2} placeholder={tx('notes')} value={notes} onChange={(e) => setNotes(e.target.value)} />
+      <div className="row"><button className={mode === 'guest' ? 'on' : ''} onClick={() => setMode('guest')}>{tx('guest')}</button><button className={mode === 'login' ? 'on' : ''} onClick={() => setMode('login')}>{tx('login')}</button></div>
+      {mode === 'login' && <input dir="ltr" inputMode="numeric" type="password" placeholder={tx('pin')} value={pin} onChange={(e) => setPin(e.target.value)} />}
+      <div className="row">{tot.deliveryFee > 0 && <span>{tx('deliveryFee')}: {fmt(tot.deliveryFee, cur)}</span>}<b style={{ marginInlineStart: 'auto', fontSize: 20 }}>{tx('total')}: {fmt(tot.total, cur)}</b></div>{err && <div className="msg">{err}</div>}
+      <div className="row"><button onClick={() => setView('menu')}>{tx('back')}</button><button className="pay" disabled={busy || !lines.length} onClick={place}>{busy ? '…' : tx('place')}</button></div></div>}
+    {view === 'track' && track && <Track track={track} tx={tx} onBack={() => setView('menu')} />}
+    {view === 'orders' && <div className="co"><h3>{tx('orders')}</h3>{my.map((o) => <button key={o.track} onClick={() => { setTrack(o.track); LS.set('nv-track', o.track); setView('track'); }}>{tx('order')}{o.order_no} · {tx(o.status)} · {fmt(o.total, cur)}</button>)}<div className="row"><button onClick={() => setView('menu')}>{tx('back')}</button><button className="danger" onClick={() => { LS.del('nv-cust'); setCust(''); setMode('guest'); setView('menu'); }}>{tx('bye')}</button></div></div>}
+  </div>);
+}
+createRoot(document.getElementById('root')!).render(<StrictMode><App /></StrictMode>);
+void useRef;

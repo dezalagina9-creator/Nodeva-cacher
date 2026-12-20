@@ -41,7 +41,7 @@ export default function Stocktake({ ctx }: { ctx: Ctx }) {
       <button className="pay" disabled={!system || !lines.length} onClick={() => setReview(true)}>مراجعة الفروقات</button></>
     : <>
       <div className="card"><b>العجز (ناقص عن السيستم): {short.length} صنف — الزيادة: {over.length} صنف</b></div>
-      <table><thead><tr><th>الصنف</th><th>السيستم</th><th>سليم</th><th>هالك</th><th>إعدام</th><th>الفرق</th></tr></thead><tbody>{[...v].sort((a, b) => a.diff - b.diff).map((r) => <tr key={r.productId} style={{ color: r.status === 'short' ? '#ff6b6b' : r.status === 'over' ? '#ffd166' : undefined }}><td>{name(r.productId)}</td><td>{r.system}</td><td>{r.counted}</td><td>{r.damaged}</td><td>{r.destroyed}</td><td>{r.diff > 0 ? '+' : ''}{r.diff}</td></tr>)}</tbody></table>
+      <table><thead><tr><th>الصنف</th><th>السيستم</th><th>سليم</th><th>هالك</th><th>إعدام</th><th>الفرق</th></tr></thead><tbody>{[...v].sort((a, b) => a.diff - b.diff).map((r) => <tr key={r.productId} style={{ color: r.status === 'short' ? '#b3261e' : r.status === 'over' ? '#8a5a00' : undefined }}><td>{name(r.productId)}</td><td>{r.system}</td><td>{r.counted}</td><td>{r.damaged}</td><td>{r.destroyed}</td><td>{r.diff > 0 ? '+' : ''}{r.diff}</td></tr>)}</tbody></table>
       <div className="row"><button onClick={() => setReview(false)}>رجوع للعدّ</button><button className="pay" disabled={busy} onClick={post}>اعتماد الجرد وتسوية المخزون</button></div>
       <small>الاعتماد بيسوّي الفرق على رصيد الفرع، وينقل الهالك لمخزن الهالك، ويُخرج المعدوم. لا يمكن التراجع (بيتسجّل في سجل الحركات).</small></>}
   </div>);
