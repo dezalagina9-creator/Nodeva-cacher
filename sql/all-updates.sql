@@ -474,3 +474,8 @@ drop policy if exists p_pe_w on project_entries; create policy p_pe_w on project
 revoke all on function nv_my_subscription(), nv_signup_company(text,text,text[],text,int,text), nv_request_payment(int,text,text), nv_decide_payment(uuid,boolean), nv_delete_account() from public, anon;
 grant execute on function nv_my_subscription(), nv_signup_company(text,text,text[],text,int,text), nv_request_payment(int,text,text), nv_decide_payment(uuid,boolean), nv_delete_account() to authenticated;
 grant execute on function rs_delete_customer(uuid), rs_list_restaurants() to anon, authenticated;
+-- patch-06: بيانات العملاء والموردين + أرصدة افتتاحية (للاستيراد من إكسل)
+alter table customers add column if not exists address text; alter table customers add column if not exists notes text; alter table customers add column if not exists opening_balance bigint not null default 0;
+alter table suppliers add column if not exists address text; alter table suppliers add column if not exists notes text; alter table suppliers add column if not exists opening_balance bigint not null default 0;
+create unique index if not exists customers_phone_uq on customers (tenant_id, phone) where phone is not null and phone <> '';
+create unique index if not exists suppliers_phone_uq on suppliers (tenant_id, phone) where phone is not null and phone <> '';

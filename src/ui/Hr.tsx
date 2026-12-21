@@ -4,6 +4,7 @@ import { db } from './cloud';
 import { printHtml } from './hw';
 import { hasBridge, bridgeInfo, pendingSerials } from './bridge';
 import type { Ctx } from './session';
+import { ImportButton } from './import/ExcelImportModal'; import { saveEmployees, employeesLoadExisting } from './import/savers'; import { EMPLOYEES_SCHEMA } from '../core';
 type Emp = { id: string; branch_id: string | null; code: string | null; name: string; job_title: string | null; salary: number; fingerprint_pin: string | null; hire_date: string | null; is_active: boolean };
 const ymd = (d: Date) => d.toISOString().slice(0, 10);
 export default function Hr({ ctx, screen }: { ctx: Ctx; screen: 'hr_employees' | 'hr_devices' | 'hr_attendance' | 'hr_payroll' }) {
@@ -16,7 +17,7 @@ function Employees({ ctx }: { ctx: Ctx }) {
   const add = async () => { if (!f.name.trim()) return setMsg('اكتب الاسم'); const { error } = await db().from('employees').insert({ tenant_id: ctx.profile.tenant_id, branch_id: f.branch || null, name: f.name.trim(), code: f.code || null, job_title: f.job || null, salary: toMinor(f.salary || 0), fingerprint_pin: f.pin.trim() || null, hire_date: f.hire || null }); if (error) return setMsg(error.message.includes('emp_pin_uq') ? 'رقم البصمة مستخدم لموظف تاني' : error.message); setF({ ...f, name: '', code: '', job: '', salary: '', pin: '', hire: '' }); setMsg('اتضاف الموظف'); load(); };
   const toggle = async (e: Emp) => { await db().from('employees').update({ is_active: !e.is_active }).eq('id', e.id); load(); };
   const k = (key: keyof typeof f, ph: string, t = 'text') => <input type={t} placeholder={ph} value={f[key]} onChange={(e) => setF({ ...f, [key]: e.target.value })} />;
-  return (<div className="pos"><h3>الموظفين</h3>{msg && <div className="msg" onClick={() => setMsg('')}>{msg}</div>}
+  return (<div className="pos"><div className="row"><h3>الموظفين</h3><span style={{ flex: 1 }} /><ImportButton schema={EMPLOYEES_SCHEMA} loadExisting={employeesLoadExisting} onImport={async (r) => { const o = await saveEmployees(ctx)(r); load(); return o; }} /></div>{msg && <div className="msg" onClick={() => setMsg('')}>{msg}</div>}
     <div className="card">{k('name', 'الاسم')}{k('code', 'كود الموظف')}{k('job', 'الوظيفة')}{k('salary', 'الراتب الشهري')}{k('pin', 'رقم الموظف على جهاز البصمة')}<label>تاريخ التعيين {k('hire', '', 'date')}</label>
       {ctx.hasBranches && <select value={f.branch} onChange={(e) => setF({ ...f, branch: e.target.value })}>{ctx.branches.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}</select>}<button className="pay" onClick={add}>إضافة موظف</button></div>
     <table><thead><tr><th>الاسم</th><th>الوظيفة</th><th>الراتب</th><th>رقم البصمة</th><th></th></tr></thead><tbody>{emps.map((e) => <tr key={e.id} style={{ opacity: e.is_active ? 1 : 0.5 }}><td>{e.name}</td><td>{e.job_title}</td><td>{fmt(Number(e.salary), ctx.currency)}</td><td>{e.fingerprint_pin}</td><td><button onClick={() => toggle(e)}>{e.is_active ? 'إيقاف' : 'تفعيل'}</button></td></tr>)}</tbody></table></div>);

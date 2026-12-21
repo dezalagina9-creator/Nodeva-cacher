@@ -187,3 +187,39 @@ test('مقاولات: ملخص المشروع والميزانية', () => {
   assert.equal(C.projectSummary(100, [{ kind: 'labor', amount: 150 }]).overBudget, true); assert.equal(C.entryAmount(2.5, 1000), 2500);
   assert.ok(!C.screensForBusiness(['ct_projects', 'pos'], 'retail').includes('ct_projects')); assert.ok(C.screensForBusiness(['ct_projects', 'pos'], 'contracting').includes('ct_projects'));
 });
+test('استيراد: توحيد العربي وأرقام هندية', () => {
+  assert.equal(C.normalizeText('  أَسعار  الشِّراء '), 'اسعار الشراء'); assert.equal(C.normalizeText('سعر البيع (ج.م)'), 'سعر البيع ج م'); assert.equal(C.normalizeText('الكميّة'), 'الكميه'); assert.equal(C.normalizeText('٠١٠٠'), '0100');
+});
+test('استيراد: مطابقة العناوين بالاسم مش بالترتيب وأعمدة زيادة', () => {
+  const data = [['عمود زيادة', 'سعر البيع', 'الصنف', 'الباركود'], ['x', 10, 'شاي', '6221031000014']]; const r = C.validateImport(data, C.PRODUCTS_SCHEMA);
+  assert.equal(r.valid, 1); assert.deepEqual(r.ignoredColumns, ['عمود زيادة']); assert.equal(r.rows[0].values.name, 'شاي'); assert.equal(r.rows[0].values.price, 10);
+  const miss = C.validateImport([['الصنف']], C.PRODUCTS_SCHEMA); assert.deepEqual(miss.missingColumns, ['الباركود', 'سعر البيع']);
+  const alias = C.validateImport([['Name', 'EAN', 'Price'], ['Tea', '1', '5']], C.PRODUCTS_SCHEMA); assert.equal(alias.valid, 1);
+});
+test('استيراد: باركود كبير وصيغة علمية والتليفون وصفر البداية', () => {
+  const r = C.validateImport([['الصنف', 'الباركود', 'سعر البيع'], ['أ', 6221031000014, 5], ['ب', '6.22E+11', 5]], C.PRODUCTS_SCHEMA); assert.equal(r.rows[0].values.barcode, '6221031000014'); assert.ok(r.rows[1].errors[0].includes('صيغة علمية'));
+  const p = C.validateImport([['الاسم', 'الراتب', 'التليفون'], ['س', 5000, 1001234567], ['ع', 5000, '010 0123-4567']], C.EMPLOYEES_SCHEMA); assert.equal(p.rows[0].values.phone, '01001234567'); assert.equal(p.rows[1].values.phone, '01001234567');
+});
+test('استيراد: أخطاء عربي واضحة، تكرار، موجود، وصف المثال يتجاهل', () => {
+  const ex = C.templateRows(C.PRODUCTS_SCHEMA); assert.equal(C.validateImport(ex, C.PRODUCTS_SCHEMA).total, 0);
+  const data = [['الصنف', 'الباركود', 'سعر البيع'], ['', '111', 'abc'], ['س', '222', '١٬٢٠٠٫٥'], ['ص', '222', 3], ['ع', '333', 4]];
+  const r = C.validateImport(data, C.PRODUCTS_SCHEMA, { barcode: new Set(['333']) });
+  assert.ok(r.rows[0].errors.some((e) => e.includes('مطلوب'))); assert.ok(r.rows[0].errors.some((e) => e.includes('لازم يكون رقم'))); assert.equal(r.rows[1].values.price, 1200.5);
+  assert.ok(r.rows[2].errors[0].includes('مكرر في الملف')); assert.ok(r.rows[3].errors[0].includes('موجود قبل كده')); assert.equal(r.valid, 1); assert.equal(r.invalid, 3); assert.equal(C.validRows(r).length, 1);
+});
+test('استيراد: تاريخ إكسل ومسافات وقيم enum', () => {
+  assert.equal(C.parseDate(46023), '2026-01-01'); assert.equal(C.parseDate('15/01/2026'), '2026-01-15'); assert.equal(C.parseDate('31/02/2026'), null);
+  const r = C.validateImport([['النوع', 'الرصيد الافتتاحي', 'الاسم'], ['مورّد', 100, 'س'], ['عميل', '5', 'ع'], ['شريك', 1, 'ص']], C.OPENING_BALANCES_SCHEMA); assert.equal(r.rows[0].values.kind, 'supplier'); assert.equal(r.rows[1].values.kind, 'customer'); assert.ok(r.rows[2].errors[0].includes('غير معروفة'));
+  assert.equal(C.chunk([1, 2, 3, 4, 5], 2).length, 3);
+});
+
+test('تسجيل الدخول برقم التليفون', () => {
+  assert.equal(C.loginToEmail('01012345678'), '201012345678@phone.nodeva.app');
+  assert.equal(C.loginToEmail('+20 101 234 5678'), '201012345678@phone.nodeva.app');
+  assert.equal(C.loginToEmail('٠١٠١٢٣٤٥٦٧٨'), '201012345678@phone.nodeva.app');
+  assert.equal(C.loginToEmail('0020 101 234 5678'), '201012345678@phone.nodeva.app');
+  assert.equal(C.loginToEmail('ahmed@mall1'), 'ahmed@mall1.nodeva.app');
+  assert.equal(C.loginToEmail('a@b.com'), 'a@b.com');
+  assert.throws(() => C.canonPhone('123'));
+  assert.equal(C.usernameFromEmail('201012345678@phone.nodeva.app'), '+201012345678');
+});

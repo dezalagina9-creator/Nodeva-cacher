@@ -3,6 +3,7 @@ import { db } from './cloud';
 import { isValid, toMinor, fmt } from '../core';
 import { refreshProducts } from './store';
 import type { Ctx } from './session';
+import { ImportButton } from './import/ExcelImportModal'; import { saveProducts, productsLoadExisting } from './import/savers'; import { PRODUCTS_SCHEMA } from '../core';
 export default function Products({ ctx }: { ctx: Ctx }) {
   const [rows, setRows] = useState<any[]>([]); const [msg, setMsg] = useState('');
   const [f, setF] = useState({ name: '', sku: '', barcode: '', price: '', cost: '', tax: '14', qty: '' });
@@ -17,8 +18,9 @@ export default function Products({ ctx }: { ctx: Ctx }) {
     if (f.qty && ctx.warehouseId) await db().from('stock_movements').insert({ id: crypto.randomUUID(), tenant_id: tenant, warehouse_id: ctx.warehouseId, product_id: p.id, qty: Number(f.qty), kind: 'opening', created_by: ctx.profile.user_id });
     setF({ name: '', sku: '', barcode: '', price: '', cost: '', tax: '14', qty: '' }); setMsg('اتضاف الصنف'); load(); refreshProducts().catch(() => {});
   };
+  const importBtn = <ImportButton schema={PRODUCTS_SCHEMA} loadExisting={productsLoadExisting} onImport={async (r) => { const o = await saveProducts(ctx)(r); load(); refreshProducts().catch(() => {}); return o; }} />;
   const k = (key: keyof typeof f, ph: string, m = false) => <input placeholder={ph} inputMode={m ? 'decimal' : undefined} value={f[key]} onChange={(e) => setF({ ...f, [key]: e.target.value })} />;
-  return (<div className="pos"><h3>الأصناف</h3>{msg && <div className="msg" onClick={() => setMsg('')}>{msg}</div>}
+  return (<div className="pos"><div className="row"><h3>الأصناف</h3><span style={{flex:1}} />{importBtn}</div>{msg && <div className="msg" onClick={() => setMsg('')}>{msg}</div>}
     <div className="card">{k('name', 'اسم الصنف')}{k('barcode', 'الباركود')}{k('sku', 'كود الصنف (اختياري)')}{k('price', 'سعر البيع', true)}{k('cost', 'التكلفة', true)}{k('tax', 'الضريبة %', true)}{k('qty', 'رصيد أول المدة', true)}<button className="pay" onClick={add}>إضافة صنف</button></div>
     <table><thead><tr><th>الصنف</th><th>الكود</th><th>السعر</th></tr></thead><tbody>{rows.map((r) => <tr key={r.id}><td>{r.name}</td><td>{r.sku}</td><td>{fmt(Number(r.price), ctx.currency)}</td></tr>)}</tbody></table></div>);
 }

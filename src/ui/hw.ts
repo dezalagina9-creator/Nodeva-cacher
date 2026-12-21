@@ -1,3 +1,4 @@
+import { getLang, trText } from './i18n';
 // طبقة الأجهزة: قارئ باركود + طابعات. كل نقل (Serial / USB / Bluetooth) اختياري حسب إمكانيات المتصفح/الجهاز.
 export type Kind = 'serial' | 'usb' | 'bluetooth' | 'browser';
 export interface Transport { kind: Kind; name: string; send(bytes: Uint8Array): Promise<void>; close(): Promise<void> }
@@ -28,9 +29,10 @@ export const connectBluetooth = async (): Promise<Transport> => {
   return { kind: 'bluetooth', name: dev.name || 'طابعة بلوتوث', send: async (b) => { for (const c of chunks(b, 100)) { await (ch.properties.writeWithoutResponse ? ch.writeValueWithoutResponse(c) : ch.writeValue(c)); await new Promise((r) => setTimeout(r, 20)); } }, close: async () => { try { srv.disconnect(); } catch { /* */ } } };
 };
 /** تنفيذ طباعة HTML بمقاس الورق (إطار مخفي ثم نافذة الطباعة): بيشتغل على الكمبيوتر وأغلب المتصفحات */
-export const printHtml = (html: string, pageCss: string): void => {
+export const printHtml = (html0: string, pageCss: string): void => {
+  const en = getLang() === 'en'; const html = en ? trText(html0) : html0;
   const f = document.createElement('iframe'); f.style.cssText = 'position:fixed;right:0;bottom:0;width:0;height:0;border:0'; document.body.appendChild(f);
-  const d = f.contentDocument!; d.open(); d.write(`<!doctype html><html dir="rtl"><head><meta charset="utf-8"><style>@page{${pageCss}}body{margin:0;font-family:system-ui,Tahoma,sans-serif}</style></head><body>${html}</body></html>`); d.close();
+  const d = f.contentDocument!; d.open(); d.write(`<!doctype html><html dir="${en ? 'ltr' : 'rtl'}"><head><meta charset="utf-8"><style>@page{${pageCss}}body{margin:0;font-family:system-ui,Tahoma,sans-serif}</style></head><body>${html}</body></html>`); d.close();
   setTimeout(() => { try { f.contentWindow!.focus(); f.contentWindow!.print(); } finally { setTimeout(() => f.remove(), 2000); } }, 300);
 };
 export const downloadBytes = (name: string, bytes: Uint8Array | string, type = 'application/octet-stream') => { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([bytes as BlobPart], { type })); a.download = name; a.click(); };
