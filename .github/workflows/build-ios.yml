@@ -22,6 +22,10 @@ jobs:
           /usr/libexec/PlistBuddy -c "Add :NSCameraUsageDescription string 'الكاميرا لقراءة الباركود و QR فقط — Camera is used only to scan barcodes and QR codes'" $P
           /usr/libexec/PlistBuddy -c "Add :NSLocationWhenInUseUsageDescription string 'الموقع لتحديد مكان التوصيل وتتبع الطلب — Location is used to set the delivery address and track orders'" $P
           /usr/libexec/PlistBuddy -c "Add :ITSAppUsesNonExemptEncryption bool false" $P
+          /usr/libexec/PlistBuddy -c "Add :CFBundleURLTypes array" $P || true
+          /usr/libexec/PlistBuddy -c "Add :CFBundleURLTypes:0 dict" $P || true
+          /usr/libexec/PlistBuddy -c "Add :CFBundleURLTypes:0:CFBundleURLSchemes array" $P || true
+          /usr/libexec/PlistBuddy -c "Add :CFBundleURLTypes:0:CFBundleURLSchemes:0 string com.nodeva.one" $P || true
           /usr/libexec/PlistBuddy -c "Set :CFBundleDisplayName 'Nodeva One'" $P || true
           npx cap sync ios
       - name: Compile check (no signing)

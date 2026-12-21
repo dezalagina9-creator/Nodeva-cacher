@@ -101,7 +101,7 @@ test('invoice: كرتونة بتخرج 12 وحدة أساسية', () => {
 });
 test('pin: تجزئة + تحقق + منع الأوفلاين للمالي', async () => {
   const salt = C.newSalt(); const h = await C.hashPin('1234', salt); assert.equal(await C.verifyPin('1234', salt, h), true); assert.equal(await C.verifyPin('1235', salt, h), false);
-  assert.equal(C.canLoginOffline('cashier'), true); assert.equal(C.canLoginOffline('cfo'), false); assert.equal(C.validPin('12'), false); assert.equal(C.validPin('123456'), true);
+  assert.equal(C.canLoginOffline('cashier'), true); assert.equal(C.canLoginOffline('cfo'), true); assert.equal(C.validPassword('abc123'), true); assert.equal(C.validPassword('abc'), false); assert.equal(C.validPin('12'), false); assert.equal(C.validPin('123456'), true);
 });
 test('login: اسم مستخدم + كود الشركة', () => {
   assert.equal(C.loginToEmail('Ahmed@Mall1'), 'ahmed@mall1.nodeva.app'); assert.equal(C.loginToEmail('boss'), 'boss@platform.nodeva.app'); assert.equal(C.loginToEmail('me@gmail.com'), 'me@gmail.com');
@@ -222,4 +222,13 @@ test('تسجيل الدخول برقم التليفون', () => {
   assert.equal(C.loginToEmail('a@b.com'), 'a@b.com');
   assert.throws(() => C.canonPhone('123'));
   assert.equal(C.usernameFromEmail('201012345678@phone.nodeva.app'), '+201012345678');
+});
+
+test('المحركات: مش بتظهر إلا لو السوبر أدمن فعّلها', () => {
+  const l = ['rs_orders', 'ct_projects', 'pos'];
+  assert.deepEqual(C.screensForBusiness(l, 'restaurant', []), ['pos']);
+  assert.deepEqual(C.screensForBusiness(l, 'restaurant', ['restaurant']), ['rs_orders', 'pos']);
+  assert.deepEqual(C.screensForBusiness(l, 'contracting', ['restaurant']), ['pos']);
+  assert.deepEqual(C.screensForBusiness(l, 'contracting', ['contracting']), ['ct_projects', 'pos']);
+  assert.ok(!C.defaultScreens('branch_manager').includes('owner_settings')); assert.ok(C.defaultScreens('cfo').includes('owner_settings'));
 });

@@ -1,4 +1,4 @@
-const { app, BrowserWindow, dialog, ipcMain } = require('electron');
+const { app, BrowserWindow, dialog, ipcMain, shell } = require('electron');
 const path = require('path'); const http = require('http'); const os = require('os');
 // ===== مستقبل البصمة المحلي (ADMS) داخل البرنامج: الجهاز يبعت لـ IP الكمبيوتر مباشرة، من غير دومين ولا إنترنت للجهاز =====
 const PORT = Number(process.env.NODEVA_ADMS_PORT || 8081); let win = null; const queue = []; let ready = false;
@@ -23,3 +23,15 @@ function create() {
   w.loadFile(path.join(__dirname, '..', 'dist', 'index.html'));
 }
 app.whenReady().then(create); app.on('window-all-closed', () => app.quit());
+
+// دخول جوجل: نفتح متصفح النظام، ونستقبل الرجوع على 127.0.0.1:53682 ونسلّم الكود للبرنامج
+ipcMain.handle('google-login', (_e, url) => new Promise((resolve, reject) => {
+  const srv = http.createServer((req, res) => {
+    const u = new URL(req.url, 'http://127.0.0.1:53682'); if (u.pathname !== '/auth') { res.writeHead(404); return res.end(); }
+    const code = u.searchParams.get('code'); res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' });
+    res.end('<meta charset="utf-8"><body style="font-family:sans-serif;text-align:center;padding:60px"><h2>' + (code ? 'تم تسجيل الدخول ✔' : 'فشل تسجيل الدخول') + '</h2><p>ارجع لبرنامج Nodeva One.</p></body>');
+    clearTimeout(timer); srv.close(); if (code) { resolve(code); if (win) { win.show(); win.focus(); } } else reject(new Error(u.searchParams.get('error_description') || 'auth_failed'));
+  });
+  const timer = setTimeout(() => { srv.close(); reject(new Error('انتهت مهلة الدخول')); }, 180000);
+  srv.on('error', (e) => { clearTimeout(timer); reject(e); }); srv.listen(53682, '127.0.0.1', () => shell.openExternal(url));
+}));

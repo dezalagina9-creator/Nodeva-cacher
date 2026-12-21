@@ -1,10 +1,10 @@
 import { StrictMode, lazy, Suspense, useEffect, useState } from 'react';
 import { createRoot } from 'react-dom/client';
-import { parseGuestCode, subBanner, allowedScreens, screensForBusiness, MODULES, usernameFromEmail } from '../core';
+import { parseGuestCode, subBanner, allowedScreens, screensForBusiness, MODULES } from '../core';
 import { loadCfg, saveCfg, clearCfg, resetClient, db, isBaked } from './cloud';
-import { signIn, signOut, offlineLogin, setDevicePin, hasDevicePin, cachedEmail, loadContext, type Ctx } from './session';
+import { googleSignIn, listenNativeAuth } from './oauth'; import { signIn, signOut, offlineLogin, hasOfflinePassword, cachedEmail, loadContext, type Ctx } from './session';
 import Pos from './Pos'; import Reports from './Reports'; import Admin from './Admin'; import Products from './Products'; import Invoices from './Invoices'; import Stocktake from './Stocktake'; import BarcodePrint from './BarcodePrint'; import Hr from './Hr'; import Parties from './Parties'; import Hardware from './Hardware'; import StockView from './StockView';
-import { Mark, AnimatedLogo } from './Logo'; import Account from './Account'; import Signup from './Signup'; import Projects from './Projects';
+import { Mark, AnimatedLogo } from './Logo'; import Account from './Account'; import Activity from './Activity'; import OwnerSettings from './OwnerSettings'; import Projects from './Projects';
 import { useT, useLang, setLang, startAutoTranslate } from './i18n';
 import { useAdmsBridge } from './bridge';
 import './style.css';
@@ -32,49 +32,51 @@ function Setup({ done }: { done: () => void }) {
     <input dir="ltr" placeholder="https://xxxx.supabase.co" value={url} onChange={(e) => setUrl(e.target.value)} /><input dir="ltr" placeholder="anon / publishable key" value={key} onChange={(e) => setKey(e.target.value)} />
     <button className="pay" disabled={!url || !key} onClick={() => { saveCfg({ url, key }); resetClient(); done(); }}>حفظ</button></div>);
 }
-function Login({ onCtx, reset, onGuest, onDelivery, onSignup }: { onCtx: (c: Ctx) => void; reset: () => void; onGuest: () => void; onDelivery: () => void; onSignup: () => void }) {
+function GoogleG() { return (<svg width="20" height="20" viewBox="0 0 48 48" aria-hidden="true"><path fill="#EA4335" d="M24 9.5c3.5 0 6.6 1.2 9 3.6l6.7-6.7C35.7 2.4 30.2 0 24 0 14.6 0 6.5 5.4 2.6 13.2l7.8 6.1C12.3 13.6 17.7 9.5 24 9.5z"/><path fill="#4285F4" d="M46.1 24.5c0-1.6-.1-3.1-.4-4.5H24v8.5h12.4c-.5 2.9-2.1 5.3-4.5 6.9l7.3 5.7c4.3-4 6.9-9.9 6.9-16.6z"/><path fill="#FBBC05" d="M10.4 28.7c-.5-1.4-.8-2.9-.8-4.7s.3-3.2.8-4.7l-7.8-6.1C1 16.4 0 20.1 0 24s1 7.6 2.6 10.8l7.8-6.1z"/><path fill="#34A853" d="M24 48c6.2 0 11.4-2 15.2-5.5l-7.3-5.7c-2 1.4-4.7 2.2-7.9 2.2-6.3 0-11.7-4.1-13.6-9.8l-7.8 6.1C6.5 42.6 14.6 48 24 48z"/></svg>); }
+function Login({ onCtx, reset, onGuest, onDelivery }: { onCtx: (c: Ctx) => void; reset: () => void; onGuest: () => void; onDelivery: () => void }) {
   const t = useT();
-  const [email, setEmail] = useState(usernameFromEmail(cachedEmail())); const [pw, setPw] = useState(''); const [pin, setPin] = useState(''); const [msg, setMsg] = useState(''); const [needPin, setNeedPin] = useState<Ctx | null>(null); const [busy, setBusy] = useState(false);
+  const [email, setEmail] = useState(cachedEmail()); const [pw, setPw] = useState(''); const [msg, setMsg] = useState(''); const [busy, setBusy] = useState(false); const [more, setMore] = useState(!navigator.onLine || hasOfflinePassword(cachedEmail()));
   const off = !navigator.onLine;
-  const go = async () => {
-    setMsg(''); setBusy(true);
-    try {
-      if (off) return onCtx(await offlineLogin(email.trim(), pw));   // أوفلاين: الخانة التانية هي الرقم السري
-      const c = await signIn(email.trim(), pw);
-      if (c.profile.role !== 'cfo' && c.profile.role !== 'super_admin' && !hasDevicePin(c.email)) setNeedPin(c); else onCtx(c);
-    } catch (e: any) { setMsg(t(e.message)); } finally { setBusy(false); }
-  };
-  if (needPin) return (<div className="login"><div className="box"><h3>{t('رقم سري للجهاز')}</h3><p>اختار رقم من 4 إلى 8 أرقام تدخل بيه من غير إنترنت.</p><input inputMode="numeric" type="password" value={pin} onChange={(e) => setPin(e.target.value)} /><button className="pay" onClick={async () => { try { await setDevicePin(needPin.email, pin); onCtx(needPin); } catch (e: any) { setMsg(e.message); } }}>{t('حفظ')}</button>{msg && <div className="msg">{msg}</div>}</div></div>);
-  return (<div className="login"><form className="box" onSubmit={(e) => { e.preventDefault(); go(); }}>
+  const fail = (e: any) => setMsg(e?.message === 'NO_INVITE' ? 'NO_INVITE' : t(e?.message || String(e)));
+  const goGoogle = async () => { setMsg(''); setBusy(true); try { await googleSignIn(); const { data } = await db().auth.getSession(); if (data.session?.user.email) onCtx(await loadContext(data.session.user.email)); } catch (e: any) { fail(e); } finally { setBusy(false); } };
+  const goPw = async () => { setMsg(''); setBusy(true); try { onCtx(off ? await offlineLogin(email.trim(), pw) : await signIn(email.trim(), pw)); } catch (e: any) { fail(e); } finally { setBusy(false); } };
+  return (<div className="login"><form className="box" onSubmit={(e) => { e.preventDefault(); goPw(); }}>
     <div className="brand"><AnimatedLogo size={96} loop /><div className="name">{t('نوديفا ون')}</div><div className="tag">{t('نظام واحد للمحلات والمولات والمطاعم')}</div></div>
-    <input dir="ltr" autoComplete="username" autoCapitalize="none" placeholder={t('اسم المستخدم أو رقم التليفون (مثال: ahmed@mall1)')} value={email} onChange={(e) => setEmail(e.target.value)} />
-    <input type="password" autoComplete="current-password" placeholder={off ? t('الرقم السري للجهاز (أوفلاين)') : t('كلمة السر')} value={pw} onChange={(e) => setPw(e.target.value)} />
-    <button className="pay" type="submit" disabled={busy || !email || !pw}>{busy ? '…' : t('دخول')}</button>{msg && <div className="msg">{msg}</div>}
-    <div className="row" style={{ justifyContent: 'center' }}><button type="button" onClick={onGuest}>{t('أنا زائر في المطعم')}</button><button type="button" onClick={onDelivery}>{t('اطلب توصيل لبيتي')}</button></div><button type="button" className="amber" onClick={onSignup}>{t('صاحب عمل؟ ابدأ تجربة مجانية 15 يوم')}</button><LangBtn />{!isBaked && <small onClick={reset}>{t('تغيير إعدادات الاتصال')}</small>}</form></div>);
+    <button type="button" className="gbtn" disabled={busy || off} onClick={goGoogle}><GoogleG /><span>{t('الدخول بحساب جوجل')}</span></button>
+    {off && <small>{t('مفيش إنترنت: ادخل بالإيميل وكلمة السر اللي حددتها قبل كده.')}</small>}
+    <button type="button" className="link" onClick={() => setMore(!more)}>{more ? t('إخفاء') : t('الدخول بالإيميل وكلمة السر')}</button>
+    {more && <><input dir="ltr" type="email" autoComplete="username" autoCapitalize="none" placeholder={t('الإيميل')} value={email} onChange={(e) => setEmail(e.target.value)} />
+      <input type="password" autoComplete="current-password" placeholder={t('كلمة السر')} value={pw} onChange={(e) => setPw(e.target.value)} />
+      <button className="pay" type="submit" disabled={busy || !email || !pw}>{busy ? '…' : t('دخول')}</button></>}
+    {msg === 'NO_INVITE' ? <NoInvite /> : msg && <div className="msg">{msg}</div>}
+    <div className="row" style={{ justifyContent: 'center' }}><button type="button" onClick={onGuest}>{t('أنا زائر في المطعم')}</button><button type="button" onClick={onDelivery}>{t('اطلب توصيل لبيتي')}</button></div><LangBtn />{!isBaked && <small onClick={reset}>{t('تغيير إعدادات الاتصال')}</small>}</form></div>);
 }
+function NoInvite() { const [w, setW] = useState(''); useEffect(() => { db().rpc('nv_contact').then(({ data }) => setW(((data as any)?.whatsapp || '').replace(/\D/g, ''))).catch(() => {}); }, []); return (<div className="msg">حسابك لسه مش مفعّل في أي نشاط. تواصل مع الدعم عشان يفعّله بإيميلك.{w && <> <a href={`https://wa.me/${w}?text=${encodeURIComponent('عايز أفعّل حسابي على Nodeva One')}`} target="_blank" rel="noreferrer">واتساب الدعم</a></>}</div>); }
 function App() {
   const t = useT(); useLang();
-  const [cfg, setCfg] = useState(!!loadCfg()); const [ctx, setCtx] = useState<Ctx | null>(null); const [tab, setTab] = useState(''); const [boot, setBoot] = useState(true); const [splash, setSplash] = useState(true); useEffect(() => { const reduce = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches; const id = setTimeout(() => setSplash(false), reduce ? 500 : 3000); return () => clearTimeout(id); }, []); const [guest, setGuest] = useState<Guest | null>(null); const [gScan, setGScan] = useState(false); const [view, setView] = useState<'login' | 'delivery' | 'signup'>('login'); const [dcode, setDcode] = useState<string | null>(null);
-  useEffect(() => { (async () => { try { if (cfg && navigator.onLine) { const { data } = await db().auth.getSession(); if (data.session?.user.email) setCtx(await loadContext(data.session.user.email)); } } catch { /* login */ } setBoot(false); })(); }, [cfg]);
+  const [cfg, setCfg] = useState(!!loadCfg()); const [ctx, setCtx] = useState<Ctx | null>(null); const [tab, setTab] = useState(''); const [boot, setBoot] = useState(true); const [splash, setSplash] = useState(true); useEffect(() => { const reduce = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches; const id = setTimeout(() => setSplash(false), reduce ? 500 : 3000); return () => clearTimeout(id); }, []); const [guest, setGuest] = useState<Guest | null>(null); const [gScan, setGScan] = useState(false); const [noInv, setNoInv] = useState(false); const [view, setView] = useState<'login' | 'delivery'>('login'); const [dcode, setDcode] = useState<string | null>(null);
+  useEffect(() => { (async () => { try { if (cfg && navigator.onLine) { const { data } = await db().auth.getSession(); if (data.session?.user.email) setCtx(await loadContext(data.session.user.email)); } } catch (e: any) { if (e?.message === 'NO_INVITE') setNoInv(true); } setBoot(false); })(); }, [cfg]);
+  useEffect(() => listenNativeAuth(async () => { const { data } = await db().auth.getSession(); if (data.session?.user.email) setCtx(await loadContext(data.session.user.email)); }), []);
   useAdmsBridge(ctx);
   const role = ctx?.profile.role;
-  const allowed = ctx ? screensForBusiness(allowedScreens(role!, ctx.profile.screens), ctx.businessType) : [];
+  const allowed = ctx ? screensForBusiness(allowedScreens(role!, ctx.profile.screens), ctx.businessType, ctx.engines) : [];
   const blocked = !!ctx && role !== 'super_admin' && (ctx.sub?.state === 'expired' || ctx.sub?.state === 'suspended');
   const tabs: [string, string][] = !ctx ? [] : blocked ? [['account', 'حسابي والاشتراك']] : role === 'super_admin' ? [['admin', 'الشركات والمستخدمين']] : MODULES.flatMap((m) => m.screens.filter((s) => allowed.includes(s.key) && !(s.key.startsWith('rep_') && s.key !== 'rep_sales')).map((s) => [s.key, s.key === 'rep_sales' ? 'التقارير' : s.name] as [string, string]));
   const allTabs: [string, string][] = ctx && role !== 'super_admin' && !blocked ? [...tabs, ['account', 'حسابي']] : tabs;
   useEffect(() => { if (ctx && !allTabs.find((x) => x[0] === tab)) setTab(allTabs[0]?.[0] || ''); }, [ctx]);
   if (splash || boot) return <div className="splash"><AnimatedLogo size={150} /><div className="nm">{t('نوديفا ون')}</div><div className="sb">Nodeva One</div></div>;
+  if (noInv) return <div className="login"><div className="box"><AnimatedLogo size={80} /><NoInvite /><button onClick={async () => { await signOut(); setNoInv(false); }}>{t('خروج')}</button></div></div>;
   if (!cfg) return <Setup done={() => setCfg(true)} />; if (boot) return <div className="card">{t('جاري التحميل…')}</div>;
   if (dcode) return <Suspense fallback={<div className="card">{t('جاري التحميل…')}</div>}><CustomerApp code={dcode} table={null} onExit={() => setDcode(null)} /></Suspense>;
   if (!ctx && view === 'delivery') return <DeliveryEntry onPick={setDcode} onBack={() => setView('login')} />;
-  if (!ctx && view === 'signup') return <Signup onCtx={(c) => { setCtx(c); setView('login'); }} onBack={() => setView('login')} />;
+  if (ctx && ctx.needsActivity && !ctx.offline) return <Activity name={ctx.profile.full_name || ''} onDone={async () => setCtx(await loadContext(ctx.email))} onOut={async () => { await signOut(); setCtx(null); }} />;
   if (guest) return <Suspense fallback={<div className="card">{t('جاري التحميل…')}</div>}><CustomerApp code={guest.code} table={guest.table} startedMs={guest.at} onExit={() => setGuest(null)} /></Suspense>;
   if (!ctx && gScan) return <GuestEntry onGuest={(g) => { setGuest(g); setGScan(false); }} onBack={() => setGScan(false)} />;
-  if (!ctx) return <Login onGuest={() => setGScan(true)} onDelivery={() => setView('delivery')} onSignup={() => setView('signup')} onCtx={setCtx} reset={() => { clearCfg(); resetClient(); setCfg(false); }} />;
+  if (!ctx) return <Login onGuest={() => setGScan(true)} onDelivery={() => setView('delivery')} onCtx={setCtx} reset={() => { clearCfg(); resetClient(); setCfg(false); }} />;
   return (<div><div className="top"><Mark size={30} /><b>{ctx.profile.full_name}</b>{allTabs.map(([k, n]) => <button key={k} className={tab === k ? 'on' : ''} onClick={() => setTab(k)}>{t(n)}</button>)}<span className="sp" /><LangBtn /><button onClick={async () => { await signOut(); setCtx(null); }}>{t('خروج')}</button></div>
     {ctx.sub && !blocked && role !== 'super_admin' && (() => { const b = subBanner(ctx.sub!.state, ctx.sub!.days_left); return b === 'none' ? null : <div className="msg" style={{ margin: 8, cursor: 'pointer' }} onClick={() => setTab('account')}>{b === 'trial' ? `تجربة مجانية: باقي ${ctx.sub!.days_left} يوم` : b === 'trial_warn' ? `التجربة قربت تخلص (باقي ${ctx.sub!.days_left} يوم). دوس هنا للاشتراك.` : `الاشتراك هيخلص بعد ${ctx.sub!.days_left} يوم. دوس هنا للتجديد.`}</div>; })()}
     {tab === 'account' && <Account ctx={ctx} onRefresh={async () => setCtx(await loadContext(ctx.email))} onDeleted={() => { setCtx(null); setTab(''); }} />}{tab === 'ct_projects' && <Projects ctx={ctx} />}
-    {tab === 'pos' && <Pos ctx={ctx} />}{tab === 'invoices' && <Invoices />}{tab === 'rep_sales' && <Reports ctx={ctx} allowed={allowed} />}{tab === 'products' && <Products ctx={ctx} />}{tab === 'parties' && <Parties ctx={ctx} />}{tab === 'stock' && <StockView ctx={ctx} />}{tab === 'stocktake' && <Stocktake ctx={ctx} />}{tab === 'barcode_print' && <BarcodePrint ctx={ctx} />}{tab.startsWith('hr_') && <Hr ctx={ctx} screen={tab as any} />}{tab === 'hardware' && <Hardware />}{tab === 'admin' && <Admin />}
+    {tab === 'pos' && <Pos ctx={ctx} />}{tab === 'invoices' && <Invoices />}{tab === 'rep_sales' && <Reports ctx={ctx} allowed={allowed} />}{tab === 'products' && <Products ctx={ctx} />}{tab === 'parties' && <Parties ctx={ctx} />}{tab === 'owner_settings' && <OwnerSettings ctx={ctx} />}{tab === 'stock' && <StockView ctx={ctx} />}{tab === 'stocktake' && <Stocktake ctx={ctx} />}{tab === 'barcode_print' && <BarcodePrint ctx={ctx} />}{tab.startsWith('hr_') && <Hr ctx={ctx} screen={tab as any} />}{tab === 'hardware' && <Hardware />}{tab === 'admin' && <Admin />}
     {tab.startsWith('rs_') && <Suspense fallback={<div className="card">{t('جاري التحميل…')}</div>}><Restaurant ctx={ctx} screen={tab as any} /></Suspense>}{!tabs.length && <div className="card">{t('دورك مفيش له شاشات.')}</div>}</div>);
 }
 startAutoTranslate();

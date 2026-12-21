@@ -9,6 +9,7 @@ import '../ui/style.css';
 import './order.css';
 
 const S: Record<string, [string, string]> = {
+  sale: ['تخفيض', 'Sale'],
   closed: ['المطعم مش بيستقبل طلبات دلوقتي', 'The restaurant is not taking orders right now'], notfound: ['الرابط ده مش شغّال. امسح الـ QR تاني.', 'This link is not valid. Please scan the QR again.'],
   loading: ['جاري التحميل…', 'Loading…'], all: ['الكل', 'All'], add: ['أضف', 'Add'], cart: ['السلة', 'Cart'], viewCart: ['شوف الطلب', 'View order'], total: ['الإجمالي', 'Total'], deliveryFee: ['رسوم التوصيل', 'Delivery fee'],
   table: ['طاولة', 'Table'], dine: ['أطلب وأنا قاعد', 'Order to my table'], delivery: ['توصيل للبيت', 'Home delivery'], pickup: ['استلام من المطعم', 'Pickup'],
@@ -20,7 +21,7 @@ const S: Record<string, [string, string]> = {
 };
 const useTx = () => { const l = useLang(); return (k: string) => (S[k] || [k, k])[l === 'ar' ? 0 : 1]; };
 const LS = { get: (k: string) => { try { return localStorage.getItem(k); } catch { return null; } }, set: (k: string, v: string) => { try { localStorage.setItem(k, v); } catch { /* ignore */ } }, del: (k: string) => { try { localStorage.removeItem(k); } catch { /* ignore */ } } };
-interface Menu { tenant: { id: string; name: string; currency: string; delivery_fee: number; lat: number | null; lng: number | null; accepting: boolean }; table: { id: string; label: string } | null; categories: { id: string; name: string; name_en: string | null }[]; items: { id: string; category_id: string | null; name: string; name_en: string | null; description: string | null; price: number; image_url: string | null }[] }
+interface Menu { tenant: { id: string; name: string; currency: string; delivery_fee: number; lat: number | null; lng: number | null; accepting: boolean }; table: { id: string; label: string } | null; categories: { id: string; name: string; name_en: string | null }[]; items: { id: string; category_id: string | null; name: string; name_en: string | null; description: string | null; price: number; discount_pct?: number; image_url: string | null }[] }
 const nm = (l: Lang, x: { name: string; name_en: string | null }) => (l === 'en' && x.name_en) || x.name;
 
 function Track({ track, tx, onBack }: { track: string; tx: (k: string) => string; onBack: () => void }) {
@@ -50,7 +51,7 @@ export function CustomerApp({ code, table, onExit, startedMs }: { code: string |
   useEffect(() => { if (view === 'orders' && cust) db().rpc('rs_my_orders', { p_customer: cust }).then(({ data }) => setMy((data as any[]) || [])); }, [view, cust]);
   if (menu === undefined) return <div className="o-wrap"><p>{tx('loading')}</p></div>;
   if (!menu) return <div className="o-wrap"><div className="msg">{tx('notfound')}</div></div>;
-  const lines = menu.items.filter((i) => cart[i.id] > 0).map((i) => ({ itemId: i.id, name: i.name, price: i.price, qty: cart[i.id] }));
+  const lines = menu.items.filter((i) => cart[i.id] > 0).map((i) => ({ itemId: i.id, name: i.name, price: Math.floor((i.price * (100 - (i.discount_pct || 0))) / 100), qty: cart[i.id] }));
   const tot = orderTotals(lines, kind, menu.tenant.delivery_fee); const count = lines.reduce((a, b) => a + b.qty, 0); const cur = menu.tenant.currency || 'EGP';
   const inc = (id: string, d: number) => setCart((c) => { const v = Math.max(0, (c[id] || 0) + d); const n = { ...c }; if (v) n[id] = v; else delete n[id]; return n; });
   const locate = () => navigator.geolocation?.getCurrentPosition((p) => setPt({ lat: p.coords.latitude, lng: p.coords.longitude }), (e) => setErr(e.message), { enableHighAccuracy: true });
@@ -70,7 +71,7 @@ export function CustomerApp({ code, table, onExit, startedMs }: { code: string |
     {cust && <button onClick={() => setView('orders')}>{tx('orders')}</button>}{track && view !== 'track' && <button onClick={() => setView('track')}>{tx('order')}</button>}<button onClick={() => setLang(l === 'ar' ? 'en' : 'ar')}>{l === 'ar' ? 'EN' : 'عربي'}</button>{onExit && <button onClick={onExit}>{tx('bye')}{left != null ? ` (${left} ${tx('min')})` : ''}</button>}</header>
     {!menu.tenant.accepting && <div className="msg">{tx('closed')}</div>}
     {view === 'menu' && <><div className="cats"><button className={!cat ? 'on' : ''} onClick={() => setCat('')}>{tx('all')}</button>{menu.categories.map((c) => <button key={c.id} className={cat === c.id ? 'on' : ''} onClick={() => setCat(c.id)}>{nm(l, c)}</button>)}</div>
-      <div className="items">{shown.map((i) => <div key={i.id} className="item">{i.image_url && <img src={i.image_url} alt="" loading="lazy" />}<div className="info"><b>{nm(l, i)}</b>{i.description && <small>{i.description}</small>}<span className="price">{fmt(i.price, cur)}</span></div>
+      <div className="items">{shown.map((i) => <div key={i.id} className="item">{i.image_url && <img src={i.image_url} alt="" loading="lazy" />}<div className="info"><b>{nm(l, i)}</b>{i.description && <small>{i.description}</small>}<span className="price">{(i.discount_pct || 0) > 0 && <><span className="sale">{tx('sale')} {i.discount_pct}%</span> <s style={{ opacity: .6 }}>{fmt(i.price, cur)}</s> </>}{fmt(Math.floor((i.price * (100 - (i.discount_pct || 0))) / 100), cur)}</span></div>
         <div className="qty">{cart[i.id] ? <><button onClick={() => inc(i.id, -1)}>−</button><b>{cart[i.id]}</b><button onClick={() => inc(i.id, 1)}>+</button></> : <button className="amber" disabled={!menu.tenant.accepting} onClick={() => inc(i.id, 1)}>{tx('add')}</button>}</div></div>)}</div>
       {count > 0 && <div className="cartbar"><span>{count} · <b>{fmt(tot.subtotal, cur)}</b></span><button className="pay" onClick={() => setView('checkout')}>{tx('viewCart')}</button></div>}</>}
     {view === 'checkout' && <div className="co"><h3>{tx('cart')}</h3>{lines.map((x) => <div key={x.itemId} className="row"><span>{x.qty} × {x.name}</span><b style={{ marginInlineStart: 'auto' }}>{fmt(x.qty * x.price, cur)}</b></div>)}

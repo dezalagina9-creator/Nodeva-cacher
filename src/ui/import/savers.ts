@@ -9,13 +9,13 @@ export const fetchColumn = async (table: string, col: string): Promise<Set<strin
   const out = new Set<string>(); for (let from = 0; ; from += 1000) { const { data, error } = await db().from(table).select(col).range(from, from + 999); if (error) throw error; (data || []).forEach((r: any) => r[col] && out.add(String(r[col]))); if (!data || data.length < 1000) break; }
   return out;
 };
-const warehouseFor = async (ctx: Ctx): Promise<string | null> => { if (ctx.warehouseId) return ctx.warehouseId; const b = ctx.branches[0]?.id; if (!b) return null; const { data } = await db().from('warehouses').select('id').eq('branch_id', b).eq('kind', 'branch').limit(1); return data?.[0]?.id || null; };
+const warehouseFor = async (ctx: Ctx, branchId?: string): Promise<string | null> => { if (!branchId && ctx.warehouseId) return ctx.warehouseId; const b = branchId || ctx.branches[0]?.id; if (!b) return null; const { data } = await db().from('warehouses').select('id').eq('branch_id', b).eq('kind', 'branch').limit(1); return data?.[0]?.id || null; };
 const run = async (rows: Row[], size: number, fn: (c: Row[]) => Promise<void>): Promise<ImportOutcome> => {
   let done = 0; try { for (const c of chunk(rows, size)) { await fn(c); done += c.length; } return { inserted: done }; } catch (e: any) { return { inserted: done, error: `${e?.message || e} — اتحفظ ${done} من ${rows.length} قبل الخطأ` }; }
 };
 export const productsLoadExisting = async () => ({ barcode: await fetchColumn('product_barcodes', 'barcode'), sku: await fetchColumn('products', 'sku') });
-export const saveProducts = (ctx: Ctx) => async (rows: Row[]): Promise<ImportOutcome> => {
-  const tenant = ctx.profile.tenant_id; const wh = await warehouseFor(ctx); const needStock = rows.some((r) => Number(r.qty) > 0);
+export const saveProducts = (ctx: Ctx, branchId?: string) => async (rows: Row[]): Promise<ImportOutcome> => {
+  const tenant = ctx.profile.tenant_id; const wh = await warehouseFor(ctx, branchId); const needStock = rows.some((r) => Number(r.qty) > 0);
   if (needStock && !wh) return { inserted: 0, error: 'مفيش مخزن فرع متاح لتسجيل الكمية الافتتاحية. ضيف فرع الأول أو شيل عمود الكمية.' };
   return run(rows, 200, async (c) => {
     const items = c.map((r) => ({ id: crypto.randomUUID(), r }));
