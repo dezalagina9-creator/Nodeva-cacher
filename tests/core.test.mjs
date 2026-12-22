@@ -232,3 +232,11 @@ test('المحركات: مش بتظهر إلا لو السوبر أدمن فعّ
   assert.deepEqual(C.screensForBusiness(l, 'contracting', ['contracting']), ['ct_projects', 'pos']);
   assert.ok(!C.defaultScreens('branch_manager').includes('owner_settings')); assert.ok(C.defaultScreens('cfo').includes('owner_settings'));
 });
+test('discovery: new business types and public categories', () => {
+  assert.equal(C.businessTypeFor(['hospital']), 'health'); assert.equal(C.businessTypeFor(['travel_agency']), 'tourism'); assert.equal(C.businessTypeFor(['restaurant', 'hospital']), 'restaurant');
+  assert.equal(C.pubCategoryFor('health'), 'health'); assert.equal(C.pubCategoryFor('supermarket'), 'shop');
+  assert.ok(C.screensForBusiness(['svc_bookings', 'pos'], 'health').includes('svc_bookings')); assert.ok(!C.screensForBusiness(['svc_bookings', 'pos'], 'retail').includes('svc_bookings'));
+  assert.ok(!C.defaultScreens('branch_manager').includes('public_profile')); assert.ok(C.defaultScreens('cfo').includes('public_profile'));
+  const km = C.distKm({ lat: 30.0444, lng: 31.2357 }, { lat: 31.2001, lng: 29.9187 }); assert.ok(km > 170 && km < 185);
+  assert.equal(C.fmtKm(0.35), '350 م'); assert.equal(C.fmtKm(2.46), '2.5 كم');
+});

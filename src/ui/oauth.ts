@@ -6,12 +6,14 @@ const cap = (): any => (window as any).Capacitor;
 const isNative = () => !!cap()?.isNativePlatform?.();
 const bridge = (): any => (window as any).nodevaBridge;
 const redirectFor = () => (bridge()?.googleLogin ? DESKTOP_REDIRECT : isNative() ? NATIVE_REDIRECT : location.origin + location.pathname);
-export const googleSignIn = async (): Promise<void> => {
-  const { data, error } = await db().auth.signInWithOAuth({ provider: 'google', options: { redirectTo: redirectFor(), skipBrowserRedirect: isNative() || !!bridge()?.googleLogin, queryParams: { prompt: 'select_account' } } });
+export const oauthSignIn = async (provider: 'google' | 'apple'): Promise<void> => {
+  const { data, error } = await db().auth.signInWithOAuth({ provider, options: { redirectTo: redirectFor(), skipBrowserRedirect: isNative() || !!bridge()?.googleLogin, ...(provider === 'google' ? { queryParams: { prompt: 'select_account' } } : { scopes: 'name email' }) } });
   if (error) throw error;
   if (bridge()?.googleLogin) { const code: string = await bridge().googleLogin(data.url); const r = await db().auth.exchangeCodeForSession(code); if (r.error) throw r.error; return; }
   if (isNative()) { const { Browser } = await import('@capacitor/browser'); await Browser.open({ url: data.url }); }
 };
+export const googleSignIn = (): Promise<void> => oauthSignIn('google');
+export const appleSignIn = (): Promise<void> => oauthSignIn('apple');
 /** أندرويد/آيفون: لما الرابط العميق يرجّع للتطبيق، نكمّل الجلسة */
 export const listenNativeAuth = (done: () => void): (() => void) => {
   if (!isNative()) return () => {}; let off: (() => void) | null = null; let dead = false;
