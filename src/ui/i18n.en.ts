@@ -719,5 +719,18 @@ export const EN_MORE: Record<string, string> = {
 "ملغي": "Cancelled",
 "إيه مجال نشاطك؟ (اختار اللي بتقدّمه شركتك أو محلك)": "What is your business field? (choose what your company or shop offers)",
 "ملف النشاط العام ": "Public business profile",
+"ساعة الجهاز اتغيّرت لورا. اظبط التاريخ والوقت وادخل أونلاين مرة عشان التطبيق يكمّل.": "The device clock was set back. Fix the date and time and go online once to continue.",
+"الديون (الآجل)": "Debts (credit)",
+"الديون": "Debts",
+"العملاء (ليك)": "Customers (owe you)",
+"الموردين (عليك)": "Suppliers (you owe)",
+"بيع آجل جديد": "New credit sale",
+"شراء آجل جديد": "New credit purchase",
+"تحصيل دفعة": "Collect payment",
+"سداد دفعة": "Pay supplier",
+"ليك عنده": "Owes you",
+"عليك له": "You owe",
+"مفيش رصيد": "No balance",
+"دفعة": "Payment",
 "80 مم": "80 mm"
 };

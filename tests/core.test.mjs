@@ -240,3 +240,12 @@ test('discovery: new business types and public categories', () => {
   const km = C.distKm({ lat: 30.0444, lng: 31.2357 }, { lat: 31.2001, lng: 29.9187 }); assert.ok(km > 170 && km < 185);
   assert.equal(C.fmtKm(0.35), '350 م'); assert.equal(C.fmtKm(2.46), '2.5 كم');
 });
+test('localSubState: expiry works offline and detects clock rollback', () => {
+  const D = 86400000, now = Date.parse('2026-12-22T10:00:00Z'); const tr = { state: 'trial', trial_ends_at: new Date(now + 3 * D).toISOString(), subscription_until: null };
+  assert.deepEqual(C.localSubState(tr, now, now), { state: 'trial', days_left: 3, clock: false });
+  assert.equal(C.localSubState(tr, now + 3 * D, now).state, 'expired'); assert.equal(C.localSubState(tr, now + 4 * D, now).days_left, 0);
+  assert.equal(C.localSubState(tr, now - D, now).clock, true); assert.equal(C.localSubState(tr, now - 5 * 60000, now).state, 'trial');
+  assert.equal(C.localSubState({ state: 'active', trial_ends_at: null, subscription_until: null }, now + 999 * D, now).state, 'active');
+  assert.equal(C.localSubState({ state: 'active', trial_ends_at: null, subscription_until: new Date(now - 1).toISOString() }, now, now).state, 'expired');
+  assert.equal(C.localSubState({ state: 'expired', trial_ends_at: null, subscription_until: null }, now, null).state, 'expired');
+});

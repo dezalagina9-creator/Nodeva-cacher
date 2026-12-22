@@ -1,7 +1,7 @@
 import { db, online } from './cloud';
-import { loginToEmail, hashPin, newSalt, verifyPin, canLoginOffline, validPassword, type Role } from '../core';
+import { localSubState, loginToEmail, hashPin, newSalt, verifyPin, canLoginOffline, validPassword, type Role } from '../core';
 export interface Profile { user_id: string; tenant_id: string | null; full_name: string | null; role: Role; branch_ids: string[]; screens: string[] | null }
-export interface Sub { state: 'trial' | 'active' | 'expired' | 'suspended'; days_left: number | null; trial_ends_at: string | null; subscription_until: string | null; planned_branches: number; role: string; bank_info: string | null; price_per_branch: number; last_request: { status: string; reference: string; months: number; amount: number; created_at: string } | null }
+export interface Sub { state: 'trial' | 'active' | 'expired' | 'suspended'; base_state?: 'trial' | 'active' | 'expired' | 'suspended'; clock?: boolean; days_left: number | null; trial_ends_at: string | null; subscription_until: string | null; planned_branches: number; role: string; bank_info: string | null; price_per_branch: number; last_request: { status: string; reference: string; months: number; amount: number; created_at: string } | null }
 export interface Ctx { profile: Profile; email: string; hasBranches: boolean; businessType: string; settings: any; tenantCode: string | null; branches: { id: string; name: string }[]; warehouseId: string | null; currency: string; offline: boolean; sub: Sub | null; engines: string[]; needsActivity: boolean }
 const CK = 'nodeva-ctx', PK = 'nodeva-pin';
 const save = (k: string, v: unknown) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* ignore */ } };
@@ -23,9 +23,15 @@ export const loadContext = async (email: string): Promise<Ctx> => {
     const mine = p.role === 'cashier' || p.role === 'branch_manager' ? (p.branch_ids?.[0] || branches[0]?.id) : null;
     if (mine) { const { data: w } = await s.from('warehouses').select('id').eq('branch_id', mine).eq('kind', 'branch').limit(1); warehouseId = w?.[0]?.id || null; }
   }
-  const ctx: Ctx = { profile: p as Profile, email, hasBranches, businessType, settings, tenantCode, branches, warehouseId, currency, offline: false, sub, engines, needsActivity };
+  if (sub) sub.base_state = sub.state;
+  const ctx: Ctx = refreshSub({ profile: p as Profile, email, hasBranches, businessType, settings, tenantCode, branches, warehouseId, currency, offline: false, sub, engines, needsActivity });
   save(CK, { ...ctx, offline: undefined }); return ctx;
 };
+const SK = 'nodeva-seen';
+const seen = (): number | null => { try { return Number(localStorage.getItem(SK)) || null; } catch { return null; } };
+export const touchSeen = () => { try { const n = Date.now(), p = seen() || 0; if (n > p) localStorage.setItem(SK, String(n)); } catch { /* ignore */ } };
+/** نحسب حالة الاشتراك محليًا من تاريخ الانتهاء المحفوظ (شغّال بدون إنترنت) ونكتشف رجوع ساعة الجهاز لورا */
+export const refreshSub = (c: Ctx): Ctx => { if (!c.sub || c.profile.role === 'super_admin') return c; const base = c.sub.base_state || c.sub.state; const r = localSubState({ state: base, trial_ends_at: c.sub.trial_ends_at, subscription_until: c.sub.subscription_until }, Date.now(), seen()); if (!r.clock) touchSeen(); return { ...c, sub: { ...c.sub, base_state: base, state: r.state, days_left: r.days_left, clock: r.clock } }; };
 const mailOf = (login: string) => loginToEmail(login);
 /** دخول بالإيميل وكلمة السر (اللي المستخدم حطها من الإعدادات). أونلاين: Supabase، وبنحفظ بصمة مجزّأة للدخول بدون إنترنت. */
 export const signIn = async (login: string, password: string): Promise<Ctx> => { const email = mailOf(login); const { error } = await db().auth.signInWithPassword({ email, password }); if (error) throw new Error('الإيميل أو كلمة السر غلط. لو أول مرة، ادخل بجوجل وحدد كلمة سر من «حسابي».'); const c = await loadContext(email); await rememberPassword(email, password); return c; };
@@ -39,7 +45,7 @@ export const offlineLogin = async (login: string, password: string): Promise<Ctx
   if (!c || !k || k.email !== email || c.email.toLowerCase() !== email) throw new Error('الدخول بدون إنترنت غير مفعّل على الجهاز ده. ادخل أونلاين مرة الأول وحدد كلمة سر من «حسابي».');
   if (!canLoginOffline(c.profile.role)) throw new Error('الدخول بدون إنترنت غير متاح لهذا الحساب.');
   if (!(await verifyPin(password, k.salt, k.hash))) throw new Error('كلمة السر غلط');
-  return { ...c, offline: true };
+  return refreshSub({ ...c, offline: true });
 };
 export const cachedEmail = (): string => read<Ctx>(CK)?.email || '';
 export const isOnline = online;
