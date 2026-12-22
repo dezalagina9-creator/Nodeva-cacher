@@ -59,7 +59,7 @@ function App() {
   useEffect(() => listenNativeAuth(async () => { const { data } = await db().auth.getSession(); if (data.session?.user.email) setCtx(await loadContext(data.session.user.email)); }), []);
   useAdmsBridge(ctx);
   const role = ctx?.profile.role;
-  const allowed = ctx ? screensForBusiness(allowedScreens(role!, ctx.profile.screens), ctx.businessType, ctx.engines) : [];
+  const allowed = ctx ? screensForBusiness(allowedScreens(role!, ctx.profile.screens), ctx.businessType) : [];
   const blocked = !!ctx && role !== 'super_admin' && (ctx.sub?.state === 'expired' || ctx.sub?.state === 'suspended');
   const tabs: [string, string][] = !ctx ? [] : blocked ? [['account', 'حسابي والاشتراك']] : role === 'super_admin' ? [['admin', 'الشركات والمستخدمين']] : MODULES.flatMap((m) => m.screens.filter((s) => allowed.includes(s.key) && !(s.key.startsWith('rep_') && s.key !== 'rep_sales')).map((s) => [s.key, s.key === 'rep_sales' ? 'التقارير' : s.name] as [string, string]));
   const allTabs: [string, string][] = ctx && role !== 'super_admin' && !blocked ? [...tabs, ['account', 'حسابي']] : tabs;

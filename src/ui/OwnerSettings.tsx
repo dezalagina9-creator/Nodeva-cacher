@@ -7,7 +7,7 @@ type Sec = 'prices' | 'salaries' | 'discounts' | 'team' | 'branches';
 const num = (v: string) => { const n = Number(String(v).replace(/[٠-٩]/g, (d) => String('٠١٢٣٤٥٦٧٨٩'.indexOf(d))).replace('٫', '.')); return Number.isFinite(n) ? n : NaN; };
 /** صفحة إعدادات النشاط للحساب الرئيسي: نسب الأسعار والرواتب، تخفيضات المنيو، الموظفين والصلاحيات، توزيع الموظفين على الفروع */
 export default function OwnerSettings({ ctx }: { ctx: Ctx }) {
-  const rest = ctx.businessType === 'restaurant' && ctx.engines.includes('restaurant'); const multi = ctx.branches.length > 1;
+  const rest = ctx.businessType === 'restaurant'; const multi = ctx.branches.length > 1;
   const [sec, setSec] = useState<Sec>('prices'); const [msg, setMsg] = useState('');
   const tabs: [Sec, string][] = [['prices', 'الأسعار'], ['salaries', 'الرواتب'], ...(rest ? [['discounts', 'التخفيضات'] as [Sec, string]] : []), ['team', 'الموظفين والصلاحيات'], ...(multi ? [['branches', 'توزيع الموظفين على الفروع'] as [Sec, string]] : [])];
   return (<div className="pos"><h3>إعدادات النشاط</h3><div className="row">{tabs.map(([k, n]) => <button key={k} className={sec === k ? 'on' : ''} onClick={() => { setSec(k); setMsg(''); }}>{n}</button>)}</div>{msg && <div className="msg" onClick={() => setMsg('')}>{msg}</div>}

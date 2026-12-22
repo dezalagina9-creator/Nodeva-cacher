@@ -2,8 +2,8 @@ import { useEffect, useState } from 'react';
 import { db } from './cloud';
 import { MODULES, defaultScreens, type Role } from '../core';
 export const ROLES: [Role, string][] = [['cfo', 'المدير المالي العام'], ['accountant', 'محاسب'], ['branch_manager', 'مدير فرع'], ['cashier', 'موظف مبيعات (كاشير)'], ['storekeeper', 'موظف مخزن'], ['driver', 'طيار توصيل (مطاعم)']];
-/** المحركات (مطعم/مقاولات) مش بتظهر خالص إلا لو السوبر أدمن فعّلها للشركة */
-export const Screens = ({ value, onChange, biz, engines }: { value: string[]; onChange: (v: string[]) => void; biz?: string; engines?: string[] }) => (<div>{MODULES.filter((m) => (m.key !== 'restaurant' || (biz === 'restaurant' && (engines || []).includes('restaurant'))) && (m.key !== 'contracting' || (biz === 'contracting' && (engines || []).includes('contracting')))).map((m) => <div key={m.key}><b>{m.name}</b><div className="row">{m.screens.map((s) => <label key={s.key}><input type="checkbox" checked={value.includes(s.key)} onChange={(e) => onChange(e.target.checked ? [...value, s.key] : value.filter((x) => x !== s.key))} /> {s.name}</label>)}</div></div>)}</div>);
+/** شاشات المطعم والمقاولات بتظهر حسب نوع نشاط الشركة */
+export const Screens = ({ value, onChange, biz, engines }: { value: string[]; onChange: (v: string[]) => void; biz?: string; engines?: string[] }) => (<div>{MODULES.filter((m) => (m.key !== 'restaurant' || biz === 'restaurant') && (m.key !== 'contracting' || biz === 'contracting')).map((m) => <div key={m.key}><b>{m.name}</b><div className="row">{m.screens.map((s) => <label key={s.key}><input type="checkbox" checked={value.includes(s.key)} onChange={(e) => onChange(e.target.checked ? [...value, s.key] : value.filter((x) => x !== s.key))} /> {s.name}</label>)}</div></div>)}</div>);
 interface Br { id: string; name: string }
 /** تعيين الموظفين بالإيميل (دخول جوجل) + الدور والفرع والشاشات. بيشتغل للدعم (أي شركة) وللمدير المالي (شركته). */
 export default function Team({ tenantId, biz, engines, hasBranches, branches, isSuper }: { tenantId: string; biz: string; engines: string[]; hasBranches: boolean; branches: Br[]; isSuper: boolean }) {
@@ -11,7 +11,7 @@ export default function Team({ tenantId, biz, engines, hasBranches, branches, is
   const [em, setEm] = useState(''); const [nm, setNm] = useState(''); const [role, setRole] = useState<Role>('cashier'); const [br, setBr] = useState<string[]>([]); const [sc, setSc] = useState<string[]>(defaultScreens('cashier'));
   const load = async () => { setUsers((await db().from('profiles').select('user_id,full_name,email,username,role,branch_ids,screens,is_active').eq('tenant_id', tenantId)).data || []); setInv((await db().from('invites').select('*').eq('tenant_id', tenantId).is('claimed_at', null)).data || []); };
   useEffect(() => { load(); setEdit(null); }, [tenantId]);
-  const roles = ROLES.filter(([k]) => (isSuper || k !== 'cfo') && (k !== 'driver' || (biz === 'restaurant' && engines.includes('restaurant'))));
+  const roles = ROLES.filter(([k]) => (isSuper || k !== 'cfo') && (k !== 'driver' || biz === 'restaurant'));
   const add = async () => {
     const e = em.trim().toLowerCase(); if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(e)) return setMsg('اكتب إيميل جوجل صحيح');
     if (!['cfo', 'storekeeper', 'driver'].includes(role) && hasBranches && !br.length) return setMsg('اختار الفرع للموظف');
