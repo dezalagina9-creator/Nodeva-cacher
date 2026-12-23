@@ -832,3 +832,98 @@ grant execute on function rs_verify_payment(uuid,boolean) to authenticated;
 insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types) values ('receipts', 'receipts', true, 5242880, array['image/jpeg','image/png','image/webp']) on conflict (id) do update set file_size_limit = excluded.file_size_limit, allowed_mime_types = excluded.allowed_mime_types;
 drop policy if exists receipts_insert on storage.objects;
 create policy receipts_insert on storage.objects for insert to anon, authenticated with check (bucket_id = 'receipts');
+
+
+-- patch-16: البيع الآجل من الكاشير بيتسجّل تلقائي في دفتر الديون + حد ائتمان للعميل
+alter table customers add column if not exists credit_limit bigint not null default 0 check (credit_limit >= 0);
+
+create or replace function cx_post_sale(p jsonb) returns text
+language plpgsql security invoker set search_path = public as $$
+declare v_id uuid := (p->>'id')::uuid; it jsonb; pay jsonb; mv jsonb; v_tenant uuid := cx_my_tenant();
+begin
+  if not cx_has_screen('pos') then raise exception 'لا توجد صلاحية شاشة الكاشير'; end if;
+  if exists (select 1 from invoices where id = v_id) then return 'duplicate'; end if;
+  insert into invoices(id,tenant_id,branch_id,shift_id,invoice_no,is_return,ref_invoice_id,subtotal,discount,tax,total,change_given,created_by,created_at)
+  values (v_id, v_tenant, (p->>'branch_id')::uuid, nullif(p->>'shift_id','')::uuid, p->>'invoice_no', coalesce((p->>'is_return')::boolean,false),
+          nullif(p->>'ref_invoice_id','')::uuid, (p->>'subtotal')::bigint, (p->>'discount')::bigint, (p->>'tax')::bigint, (p->>'total')::bigint,
+          coalesce((p->>'change_given')::bigint,0), auth.uid(), coalesce((p->>'created_at')::timestamptz, now()));
+  for it in select * from jsonb_array_elements(p->'items') loop
+    insert into invoice_items(id,tenant_id,invoice_id,product_id,batch_id,name,qty,unit_price,discount,tax,cost)
+    values ((it->>'id')::uuid, v_tenant, v_id, (it->>'product_id')::uuid, nullif(it->>'batch_id','')::uuid, it->>'name', (it->>'qty')::numeric,
+            (it->>'unit_price')::bigint, (it->>'discount')::bigint, (it->>'tax')::bigint, nullif(it->>'cost','')::bigint);
+  end loop;
+  for pay in select * from jsonb_array_elements(p->'payments') loop
+    insert into payments(id,tenant_id,invoice_id,method,amount,ref) values ((pay->>'id')::uuid, v_tenant, v_id, pay->>'method', (pay->>'amount')::bigint, nullif(pay->>'ref',''));
+  end loop;
+  -- البيع الآجل: كل دفعة method=credit لازم ref = رقم العميل، وبتتسجّل في دفتر الديون (المرتجع بيقلّل الدين)
+  for pay in select * from jsonb_array_elements(p->'payments') loop
+    if pay->>'method' = 'credit' then
+      if nullif(pay->>'ref','') is null or not exists (select 1 from customers c where c.id = (pay->>'ref')::uuid and c.tenant_id = v_tenant) then raise exception 'البيع الآجل لازم يتحدد له عميل'; end if;
+      insert into party_ledger(tenant_id, party_kind, party_id, kind, delta, note)
+      values (v_tenant, 'customer', (pay->>'ref')::uuid, case when coalesce((p->>'is_return')::boolean,false) then 'payment' else 'credit' end,
+              case when coalesce((p->>'is_return')::boolean,false) then -(pay->>'amount')::bigint else (pay->>'amount')::bigint end, 'فاتورة ' || (p->>'invoice_no'));
+    end if;
+  end loop;
+  for mv in select * from jsonb_array_elements(p->'movements') loop
+    insert into stock_movements(id,tenant_id,warehouse_id,product_id,batch_id,qty,kind,ref_id,created_by)
+    values ((mv->>'id')::uuid, v_tenant, (mv->>'warehouse_id')::uuid, (mv->>'product_id')::uuid, nullif(mv->>'batch_id','')::uuid, (mv->>'qty')::numeric, mv->>'kind', v_id, auth.uid());
+  end loop;
+  return 'ok';
+end $$;
+grant execute on function cx_post_sale(jsonb) to authenticated;
+
+
+-- patch-17: متجر مخصص لكل نشاط (قالب/ألوان/أقسام)، صور المتجر، خدمات الزائر، وطلب حجز من الزائر
+alter table public_profiles add column if not exists store jsonb not null default '{}'::jsonb;
+alter table svc_bookings drop constraint if exists svc_bookings_status_check;
+alter table svc_bookings add constraint svc_bookings_status_check check (status in ('requested','booked','done','cancelled','no_show'));
+alter table svc_bookings add column if not exists request_phone text;
+
+create or replace function pub_profile(p_id uuid) returns jsonb language sql stable security definer set search_path=public as $$
+  select to_jsonb(x) from (select t.id, t.name, t.code, t.business_type, t.activities, p.category, p.subcategory, p.description, p.logo_url, p.cover_url, p.phone, p.whatsapp, p.address, p.lat, p.lng, p.hours, p.delivers, p.show_catalog, p.store
+    from public_profiles p join tenants t on t.id = p.tenant_id where t.id = p_id and p.listed and t.is_active and t.sub_status <> 'expired') x $$;
+
+create or replace function pub_services(p_id uuid) returns jsonb language sql stable security definer set search_path=public as $$
+  select coalesce(jsonb_agg(r), '[]'::jsonb) from (
+    select s.id, s.name, s.price, s.duration_min from svc_services s
+    where s.tenant_id = p_id and s.is_active
+      and exists (select 1 from public_profiles p join tenants t on t.id = p.tenant_id where p.tenant_id = p_id and p.listed and t.is_active and t.sub_status <> 'expired')
+    order by s.name limit 60) r $$;
+
+-- طلب حجز من الزائر (بدون حساب): بيدخل كـ «طلب» والنشاط بيأكده أو يرفضه. حماية بسيطة من الإزعاج.
+create or replace function pub_request_booking(p_id uuid, p_service uuid, p_name text, p_phone text, p_at timestamptz, p_note text default null) returns text
+language plpgsql security definer set search_path=public as $$
+declare s svc_services; c uuid; ph text := regexp_replace(coalesce(p_phone,''), '[^0-9+]', '', 'g'); nm text := btrim(coalesce(p_name,''));
+begin
+  if not exists (select 1 from public_profiles p join tenants t on t.id = p.tenant_id where p.tenant_id = p_id and p.listed and t.is_active and t.sub_status <> 'expired') then raise exception 'unavailable'; end if;
+  if length(nm) < 2 or length(nm) > 80 then raise exception 'bad_name'; end if;
+  if length(ph) < 8 or length(ph) > 16 then raise exception 'bad_phone'; end if;
+  if p_at is null or p_at < now() - interval '1 hour' or p_at > now() + interval '1 year' then raise exception 'bad_time'; end if;
+  if (select count(*) from svc_bookings where tenant_id = p_id and status = 'requested' and request_phone = ph and created_at > now() - interval '1 day') >= 3 then raise exception 'too_many'; end if;
+  if (select count(*) from svc_bookings where tenant_id = p_id and status = 'requested' and created_at > now() - interval '1 hour') >= 40 then raise exception 'busy'; end if;
+  select * into s from svc_services where id = p_service and tenant_id = p_id and is_active;
+  select id into c from svc_clients where tenant_id = p_id and phone = ph limit 1;
+  if c is null then insert into svc_clients(tenant_id, name, phone, notes) values (p_id, nm, ph, 'من الدليل العام') returning id into c; end if;
+  insert into svc_bookings(tenant_id, client_id, service_id, title, starts_at, duration_min, price, status, notes, request_phone)
+  values (p_id, c, s.id, coalesce(s.name, 'طلب حجز'), p_at, coalesce(s.duration_min, 30), coalesce(s.price, 0), 'requested', left(nullif(btrim(coalesce(p_note,'')), ''), 300), ph);
+  return 'ok';
+end $$;
+grant execute on function pub_profile(uuid), pub_services(uuid), pub_request_booking(uuid,uuid,text,text,timestamptz,text) to anon, authenticated;
+
+-- صور المتجر (لوجو/غلاف/معرض): الرفع للمالك فقط داخل مجلد شركته
+insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types) values ('store-media', 'store-media', true, 3145728, array['image/jpeg','image/png','image/webp']) on conflict (id) do update set public = true, file_size_limit = 3145728, allowed_mime_types = excluded.allowed_mime_types;
+drop policy if exists store_media_ins on storage.objects; drop policy if exists store_media_upd on storage.objects; drop policy if exists store_media_del on storage.objects;
+create policy store_media_ins on storage.objects for insert to authenticated with check (bucket_id = 'store-media' and (storage.foldername(name))[1] = cx_my_tenant()::text and cx_my_role() = 'cfo');
+create policy store_media_upd on storage.objects for update to authenticated using (bucket_id = 'store-media' and (storage.foldername(name))[1] = cx_my_tenant()::text and cx_my_role() = 'cfo');
+create policy store_media_del on storage.objects for delete to authenticated using (bucket_id = 'store-media' and (storage.foldername(name))[1] = cx_my_tenant()::text and cx_my_role() = 'cfo');
+
+
+-- patch-18: صورة المنتج في المتجر العام
+alter table products add column if not exists image_url text;
+create or replace function pub_catalog(p_id uuid, p_limit int default 30, p_offset int default 0) returns jsonb language sql stable security definer set search_path=public as $$
+  select coalesce(jsonb_agg(r), '[]'::jsonb) from (
+    select pr.id, pr.name, pr.price, pr.category, pr.unit, pr.image_url from products pr
+    where pr.tenant_id = p_id and pr.is_active and pr.is_public
+      and exists (select 1 from public_profiles p join tenants t on t.id = p.tenant_id where p.tenant_id = p_id and p.listed and p.show_catalog and t.is_active and t.sub_status <> 'expired')
+    order by pr.category nulls last, pr.name limit least(greatest(p_limit, 1), 60) offset greatest(p_offset, 0)) r $$;
+grant execute on function pub_catalog(uuid,int,int) to anon, authenticated;

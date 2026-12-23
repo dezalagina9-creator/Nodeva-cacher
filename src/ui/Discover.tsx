@@ -1,10 +1,10 @@
 import { useEffect, useState } from 'react';
-import { PUB_CATEGORIES, SHOP_SUBS, fmt, fmtKm, type PubCategory } from '../core';
+import { PUB_CATEGORIES, SHOP_SUBS, fmtKm, normalizeStore, type PubCategory } from '../core';
+import StoreFront, { type SProd, type SSvc } from './StoreFront';
 import { db } from './cloud';
 import { useLang } from './i18n';
 interface Item { id: string; name: string; code: string | null; category: PubCategory; subcategory: string | null; logo_url: string | null; address: string | null; phone: string | null; whatsapp: string | null; delivers: boolean; hours: string | null; distance_km: number | null }
-interface Prof extends Item { description: string | null; cover_url: string | null; lat: number | null; lng: number | null; show_catalog: boolean }
-interface Prod { id: string; name: string; price: number; category: string | null; unit: string }
+interface Prof extends Item { description: string | null; cover_url: string | null; lat: number | null; lng: number | null; show_catalog: boolean; activities: string[] | null; store: unknown }
 const PAGE = 20;
 const digits = (s: string | null) => (s || '').replace(/\D/g, '');
 /** دليل الزوّار: بيشتغل من غير حساب. تصنيفات ← قايمة مرتبة بالأقرب ← تفاصيل النشاط. الطلب من المطعم بيفتح صفحة الطلب الموجودة. */
@@ -39,19 +39,11 @@ function List({ cat, sub, title, pos, locMsg, locate, onBack, onPick }: { cat: P
   </Shell>);
 }
 function Detail({ id, onBack, onOrder, pos }: { id: string; onBack: () => void; onOrder: (code: string) => void; pos: { lat: number; lng: number } | null }) {
-  const [p, setP] = useState<Prof | null | undefined>(undefined); const [prods, setProds] = useState<Prod[]>([]); const [more, setMore] = useState(false); const [busy, setBusy] = useState(false);
-  const loadP = async (off: number) => { setBusy(true); const { data } = await db().rpc('pub_catalog', { p_id: id, p_limit: 30, p_offset: off }); setBusy(false); const d = (data as Prod[]) || []; setProds((x) => (off ? [...x, ...d] : d)); setMore(d.length === 30); };
-  useEffect(() => { db().rpc('pub_profile', { p_id: id }).then(({ data }) => { setP((data as Prof) || null); if ((data as Prof)?.show_catalog && (data as Prof).category !== 'restaurant') loadP(0); }); }, [id]);
+  const [p, setP] = useState<Prof | null | undefined>(undefined); const [prods, setProds] = useState<SProd[]>([]); const [svcs, setSvcs] = useState<SSvc[]>([]); const [more, setMore] = useState(false); const [busy, setBusy] = useState(false);
+  const loadP = async (off: number) => { setBusy(true); const { data } = await db().rpc('pub_catalog', { p_id: id, p_limit: 30, p_offset: off }); setBusy(false); const d = (data as SProd[]) || []; setProds((x) => (off ? [...x, ...d] : d)); setMore(d.length === 30); };
+  useEffect(() => { db().rpc('pub_profile', { p_id: id }).then(({ data }) => { setP((data as Prof) || null); if ((data as Prof)?.show_catalog && (data as Prof).category !== 'restaurant') loadP(0); }); db().rpc('pub_services', { p_id: id }).then(({ data }) => setSvcs((data as SSvc[]) || [])); }, [id]);
   if (p === undefined) return <Shell title="…" onBack={onBack}><div className="skel"><i /><i /></div></Shell>;
   if (!p) return <Shell title="مش متاح" onBack={onBack}><div className="msg">النشاط ده مش متاح دلوقتي.</div></Shell>;
-  const map = p.lat != null && p.lng != null ? `https://www.google.com/maps/dir/?api=1${pos ? `&origin=${pos.lat},${pos.lng}` : ''}&destination=${p.lat},${p.lng}` : null;
-  return (<Shell title={p.name} onBack={onBack}>
-    {p.cover_url && <img src={p.cover_url} alt="" loading="lazy" style={{ width: '100%', maxHeight: 180, objectFit: 'cover', borderRadius: 10 }} />}
-    {p.description && <p>{p.description}</p>}
-    <div className="row">{p.delivers ? <em className="ok">فيه توصيل للمنزل</em> : <em>مفيش توصيل</em>}{p.hours && <em>{p.hours}</em>}</div>
-    {p.address && <div>{p.address}</div>}
-    <div className="row">{p.phone && <a className="btnlink" href={`tel:${digits(p.phone)}`}>اتصال</a>}{p.whatsapp && <a className="btnlink" href={`https://wa.me/${digits(p.whatsapp)}`} target="_blank" rel="noreferrer">واتساب</a>}{map && <a className="btnlink" href={map} target="_blank" rel="noreferrer">الاتجاهات</a>}</div>
-    {p.category === 'restaurant' && p.code && <button className="pay" onClick={() => onOrder(p.code!)}>شوف المنيو واطلب</button>}
-    {p.category !== 'restaurant' && p.show_catalog && (prods.length ? <div><b>المنتجات</b>{prods.map((x) => <div key={x.id} className="prow"><span>{x.name}</span><b>{fmt(x.price)}</b></div>)}{more && <button type="button" disabled={busy} onClick={() => loadP(prods.length)}>{busy ? '…' : 'عرض المزيد'}</button>}</div> : busy ? <div className="skel"><i /><i /></div> : <small>مفيش منتجات معروضة.</small>)}
-  </Shell>);
+  const cfg = normalizeStore(p.store, p.activities || []);
+  return (<Shell title={p.name} onBack={onBack}><StoreFront d={{ ...p, id: p.id, description: p.description, show_catalog: p.show_catalog }} cfg={cfg} prods={prods} svcs={svcs} more={more} busy={busy} onMore={() => loadP(prods.length)} onOrder={onOrder} pos={pos} /></Shell>);
 }

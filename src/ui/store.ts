@@ -20,9 +20,25 @@ export const refreshProducts = async (): Promise<number> => {
   return (ps || []).length;
 };
 export const localProducts = () => all<Product>('products');
+/** عملاء الكاشير: كاش محلي (الاسم + حد الائتمان + الرصيد) عشان البيع الآجل يشتغل أوفلاين */
+export interface LocalCust { id: string; name: string; phone: string | null; limit: number; balance: number }
+export const localCustomers = async (): Promise<LocalCust[]> => (await kvGet<LocalCust[]>('customers')) || [];
+export const saveLocalCustomers = (l: LocalCust[]) => kvSet('customers', l);
+export const refreshCustomers = async (): Promise<number> => {
+  const s = db(); const { data: cs, error } = await s.from('customers').select('id,name,phone,credit_limit').order('name').limit(5000); if (error) throw error;
+  const { data: bs } = await s.rpc('nv_party_balances', { p_kind: 'customer', p_q: null, p_limit: 100, p_offset: 0 });
+  const bal = new Map<string, number>(((bs as any[]) || []).map((b) => [b.id, Number(b.balance)]));
+  const old = new Map((await localCustomers()).map((c) => [c.id, c]));
+  const list: LocalCust[] = (cs || []).map((c: any) => ({ id: c.id, name: c.name, phone: c.phone, limit: Number(c.credit_limit || 0), balance: bal.get(c.id) ?? old.get(c.id)?.balance ?? 0 }));
+  /* عملاء اتضافوا أوفلاين ولسه ماطلعوش للسحابة */
+  const pend = (await all<OutboxItem>('outbox')).filter((x) => x.table === 'customer').map((x) => x.payload as any);
+  pend.forEach((c) => { if (!list.some((l) => l.id === c.id)) list.push({ id: c.id, name: c.name, phone: c.phone || null, limit: 0, balance: 0 }); });
+  await saveLocalCustomers(list); return list.length;
+};
 const send = async (it: OutboxItem) => {
   const s = db();
   if (it.table === 'sale') { const { error } = await s.rpc('cx_post_sale', { p: it.payload }); if (error) throw new Error(error.message); }
+  else if (it.table === 'customer') { const { error } = await s.from('customers').upsert(it.payload, { onConflict: 'id', ignoreDuplicates: true }); if (error) throw new Error(error.message); }
   else if (it.table === 'shift_open') { const { error } = await s.from('shifts').upsert(it.payload, { onConflict: 'id', ignoreDuplicates: true }); if (error) throw new Error(error.message); }
   else if (it.table === 'shift_close') { const { id, ...rest } = it.payload; const { error } = await s.from('shifts').update(rest).eq('id', id); if (error) throw new Error(error.message); }
 };

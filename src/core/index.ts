@@ -6,3 +6,5 @@ export * from './screens'; export * from './login'; export * from './stocktake';
 export * from './restaurant';
 export * from './activities'; export * from './subscription'; export * from './projects';
 export * from './import'; export * from './importSchemas';
+
+export * from './activityProfiles';

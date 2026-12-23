@@ -1,5 +1,8 @@
 /** ترجمات إضافية (عربي ← إنجليزي) لكل شاشات البرنامج. بتتدمج مع القاموس الأساسي في i18n.ts */
 export const EN_MORE: Record<string, string> = {
+  'متجري': 'My store', 'آجل': 'On credit', 'عميل جديد': 'New customer', 'حفظ المتجر': 'Save store', 'المعاينة': 'Preview', 'شكل المتجر': 'Store design', 'اللون': 'Color',
+  'احجز الآن': 'Book now', 'احجز': 'Book', 'اطلب عرض سعر': 'Request a quote', 'اطلب على واتساب': 'Order on WhatsApp', 'اتصل بنا': 'Call us', 'إرسال الطلب': 'Send request', 'عرض المزيد': 'Show more',
+  'تأكيد': 'Confirm', 'رفض': 'Reject', 'طلب جديد من الدليل': 'New request from directory', 'حد الآجل': 'Credit limit', 'ضيفها كلها': 'Add them all',
 "أصناف أختارها":"Products I choose",
 "أيوه، امسح وغيّر":"Yes, wipe and change",
 "أيوه، طبّق":"Yes, apply",

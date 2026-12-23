@@ -11,7 +11,7 @@ export const MODULES: ModuleDef[] = [
   { key: 'contracting', name: 'المقاولات', screens: [{ key: 'ct_projects', name: 'المشاريع والتكاليف' }] },
   { key: 'finance', name: 'الديون', screens: [{ key: 'debts', name: 'الديون (الآجل)' }] },
   { key: 'services', name: 'الحجوزات والخدمات', screens: [{ key: 'svc_bookings', name: 'الحجوزات' }, { key: 'svc_clients', name: 'العملاء / المرضى' }, { key: 'svc_services', name: 'الخدمات والأسعار' }] },
-  { key: 'settings', name: 'الإعدادات', screens: [{ key: 'hardware', name: 'الأجهزة والطابعات' }, { key: 'owner_settings', name: 'إعدادات النشاط' }, { key: 'public_profile', name: 'ملف النشاط العام' }, { key: 'pay_settings', name: 'إعدادات استقبال المدفوعات' }] },
+  { key: 'settings', name: 'الإعدادات', screens: [{ key: 'hardware', name: 'الأجهزة والطابعات' }, { key: 'owner_settings', name: 'إعدادات النشاط' }, { key: 'public_profile', name: 'ملف النشاط العام' }, { key: 'store_designer', name: 'متجري' }, { key: 'pay_settings', name: 'إعدادات استقبال المدفوعات' }] },
 ];
 export const ALL_SCREENS: string[] = MODULES.flatMap((m) => m.screens.map((s) => s.key));
 const pick = (...mods: string[]) => MODULES.filter((m) => mods.includes(m.key)).flatMap((m) => m.screens.map((s) => s.key));
@@ -19,7 +19,7 @@ const DEFAULTS: Record<Role, string[]> = {
   super_admin: [],
   cfo: ALL_SCREENS.filter((x) => x !== 'rs_driver'),
   accountant: [...pick('reports', 'finance'), 'ct_projects', 'hr_attendance', 'hr_payroll', 'stock', 'hardware'],
-  branch_manager: ALL_SCREENS.filter((x) => x !== 'rs_driver' && x !== 'owner_settings' && x !== 'public_profile' && x !== 'pay_settings'),
+  branch_manager: ALL_SCREENS.filter((x) => x !== 'rs_driver' && x !== 'owner_settings' && x !== 'public_profile' && x !== 'store_designer' && x !== 'pay_settings'),
   cashier: ['pos', 'invoices', 'rs_orders', 'svc_bookings', 'svc_clients', 'hardware'],
   driver: ['rs_driver'],
   storekeeper: ['stock', 'stocktake', 'barcode_print', 'products', 'hardware'],

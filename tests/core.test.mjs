@@ -249,3 +249,42 @@ test('localSubState: expiry works offline and detects clock rollback', () => {
   assert.equal(C.localSubState({ state: 'active', trial_ends_at: null, subscription_until: new Date(now - 1).toISOString() }, now, now).state, 'expired');
   assert.equal(C.localSubState({ state: 'expired', trial_ends_at: null, subscription_until: null }, now, null).state, 'expired');
 });
+
+test('البيع الآجل: لازم عميل + حد ائتمان + مرتجع', () => {
+  const pays = [{ method: 'credit', amount: 5000 }];
+  assert.equal(C.creditOf(pays), 5000);
+  assert.equal(C.checkCredit(pays, null).ok, false);
+  const c = { id: 'c1', balance: 8000, limit: 10000 };
+  assert.equal(C.checkCredit(pays, c).ok, false);               // 13000 > 10000
+  assert.equal(C.checkCredit(pays, c, { canOverride: true }).ok, true);
+  assert.equal(C.checkCredit(pays, { ...c, limit: 0 }).ok, true); // من غير حد
+  assert.equal(C.checkCredit(pays, c, { isReturn: true }).after, 3000);
+  assert.equal(C.checkCredit([{ method: 'cash', amount: 1 }], null).ok, true);
+  assert.equal(C.withCustomer([{ method: 'cash', amount: 1 }, ...pays], 'c1')[1].ref, 'c1');
+  assert.equal(C.withCustomer([{ method: 'cash', amount: 1 }], 'c1')[0].ref, undefined);
+});
+
+test('ملف كل نشاط: كل الأنشطة ليها قالب وتصنيفات/خدمات منطقية', () => {
+  const keys = C.ACTIVITIES.map((a) => a.key); assert.ok(keys.length > 80);
+  const tpl = new Set(C.TEMPLATES.map((x) => x.key));
+  for (const k of keys) {
+    const p = C.profileFor(k); assert.ok(tpl.has(p.template), k); assert.ok(p.units.length, k);
+    assert.match(p.accent, /^#[0-9a-f]{6}$/i, k);
+    if (p.template === 'booking') assert.ok(p.services.length, 'خدمات جاهزة للحجز: ' + k);
+    if (['market', 'boutique', 'pharma', 'catalog'].includes(p.template) && p.archetype !== 'optics') assert.ok(p.categories.length, 'تصنيفات: ' + k);
+    p.services.forEach((s) => { assert.ok(Number.isInteger(s.price) && s.price >= 0); });
+  }
+  assert.equal(C.profileFor('pharmacy').needs.expiry, true);
+  assert.equal(C.profileFor('butcher').needs.weighed, true);
+  assert.equal(C.profileFor('dental').template, 'booking');
+  assert.equal(C.profileFor('building_mat').cta, 'quote');
+  assert.equal(C.profileFor('unknown-key').archetype, 'general');
+  const m = C.mergedProfile(['clinic', 'pharmacy']); assert.equal(m.template, 'booking'); assert.ok(m.units.includes('علبة') && m.units.includes('كشف'));
+});
+test('إعدادات المتجر: تنظيف المدخلات الخطرة', () => {
+  const s = C.normalizeStore({ template: 'hack', accent: 'red;x', gallery: ['javascript:alert(1)', 'http://a.com/x.jpg', 'https://ok.com/a.jpg'], tagline: 'x'.repeat(500), sections: { map: false, evil: true }, badges: ['a', '', 'b', 'c', 'd', 'e'] }, ['clinic']);
+  assert.equal(s.template, 'booking'); assert.match(s.accent, /^#[0-9a-f]{6}$/i); assert.deepEqual(s.gallery, ['https://ok.com/a.jpg']);
+  assert.equal(s.tagline.length, 90); assert.equal(s.sections.map, false); assert.equal(s.badges.length, 4);
+  assert.equal(C.normalizeStore(null, ['pharmacy']).template, 'pharma');
+  assert.equal(C.normalizeStore({ template: 'market' }, ['clinic']).sections.services, false);
+});

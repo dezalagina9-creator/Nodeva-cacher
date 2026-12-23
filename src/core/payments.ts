@@ -12,3 +12,18 @@ export const settle = (total: Minor, pays: Payment[]): PayResult => {
   if (change > cash) return { ok: false, error: 'الباقي أكبر من النقدي المدفوع', paid, change, remaining };
   return { ok: remaining === 0, error: remaining ? 'المبلغ ناقص' : undefined, paid, change, remaining };
 };
+
+/** إجمالي الجزء الآجل في الدفع */
+export const creditOf = (pays: Payment[]): Minor => pays.filter((p) => p.method === 'credit').reduce((s, p) => s + p.amount, 0);
+export interface CreditCust { id: string; balance: Minor; limit: Minor }
+/** يربط كل دفعة آجل برقم العميل (السيرفر بيسجّلها في دفتر الديون بالرقم ده) */
+export const withCustomer = (pays: Payment[], customerId: string | null | undefined): Payment[] => pays.map((p) => (p.method === 'credit' ? { ...p, ref: customerId || undefined } : p));
+/** فحص البيع الآجل: لازم عميل، وحد الائتمان (0 = من غير حد) إلا لو الكاشير معاه صلاحية التجاوز. المرتجع بيقلّل الدين ومفيهوش حد. */
+export const checkCredit = (pays: Payment[], cust: CreditCust | null | undefined, opts: { isReturn?: boolean; canOverride?: boolean } = {}): { ok: boolean; error?: string; after?: Minor } => {
+  const c = creditOf(pays); if (c <= 0) return { ok: true };
+  if (!cust) return { ok: false, error: 'اختار العميل الأول للبيع الآجل' };
+  if (opts.isReturn) return { ok: true, after: cust.balance - c };
+  const after = cust.balance + c;
+  if (cust.limit > 0 && after > cust.limit && !opts.canOverride) return { ok: false, error: 'الدين هيتخطى حد الائتمان بتاع العميل', after };
+  return { ok: true, after };
+};

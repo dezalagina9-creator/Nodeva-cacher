@@ -1,0 +1,81 @@
+import { useMemo, useState } from 'react';
+import { TEMPLATES, CTA_LABEL, SECTION_LABEL, fmt, type StoreConfig, type SectionKey } from '../core';
+import { db } from './cloud';
+import MapView from './MapView';
+export interface StoreData { id?: string; name: string; code: string | null; description: string | null; logo_url: string | null; cover_url: string | null; phone: string | null; whatsapp: string | null; address: string | null; lat: number | null; lng: number | null; hours: string | null; delivers: boolean; show_catalog: boolean; category: string }
+export interface SProd { id: string; name: string; price: number; category: string | null; unit: string; image_url?: string | null }
+export interface SSvc { id: string; name: string; price: number; duration_min: number }
+const digits = (s: string | null) => (s || '').replace(/\D/g, '');
+const safeImg = (u?: string | null) => (u && /^https:\/\//i.test(u) ? u : '');
+const ERR: Record<string, string> = { bad_name: 'اكتب اسمك (حرفين على الأقل)', bad_phone: 'رقم التليفون غير صحيح', bad_time: 'اختار ميعاد صحيح في المستقبل', too_many: 'عندك طلبات كتير النهاردة. هنتواصل معاك قريب.', busy: 'النشاط عليه طلبات كتير دلوقتي. جرّب بعد شوية أو كلّمهم تليفون.', unavailable: 'النشاط مش بيستقبل طلبات دلوقتي' };
+const localInput = (d: Date) => new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
+interface Props { d: StoreData; cfg: StoreConfig; prods: SProd[]; svcs: SSvc[]; more?: boolean; busy?: boolean; onMore?: () => void; onOrder?: (code: string) => void; pos?: { lat: number; lng: number } | null; preview?: boolean }
+/** المتجر العام: بيتغيّر شكله حسب القالب اللي صاحب النشاط اختاره (متجري ← الإعدادات). نفس المكوّن بيتستخدم للمعاينة الحية. */
+export default function StoreFront({ d, cfg, prods, svcs, more, busy, onMore, onOrder, pos, preview }: Props) {
+  const [q, setQ] = useState(''); const [cat, setCat] = useState(''); const [pickd, setPickd] = useState<Record<string, boolean>>({}); const [book, setBook] = useState<SSvc | 'any' | null>(null);
+  const tpl = TEMPLATES.find((t) => t.key === cfg.template)!; const wa = digits(d.whatsapp) || digits(d.phone); const tel = digits(d.phone) || digits(d.whatsapp);
+  const cats = useMemo(() => [...new Set(prods.map((p) => p.category).filter(Boolean) as string[])], [prods]);
+  const shown = prods.filter((p) => (!cat || p.category === cat) && (!q.trim() || p.name.includes(q.trim())));
+  const msg = (t: string) => `https://wa.me/${wa}?text=${encodeURIComponent(t)}`;
+  const dir = d.lat != null && d.lng != null ? `https://www.google.com/maps/dir/?api=1${pos ? `&origin=${pos.lat},${pos.lng}` : ''}&destination=${d.lat},${d.lng}` : null;
+  const quoteItems = prods.filter((p) => pickd[p.id]);
+  const cta = () => {
+    if (preview) return <span className="sf-cta">{CTA_LABEL[cfg.cta]}</span>;
+    if (cfg.cta === 'order' && d.code && onOrder) return <button type="button" className="sf-cta" onClick={() => onOrder(d.code!)}>{CTA_LABEL.order}</button>;
+    if (cfg.cta === 'book') return <button type="button" className="sf-cta" onClick={() => setBook('any')}>{CTA_LABEL.book}</button>;
+    if (cfg.cta === 'call' && tel) return <a className="sf-cta" href={`tel:${tel}`}>{CTA_LABEL.call}</a>;
+    if (wa) return <a className="sf-cta" href={msg(cfg.cta === 'quote' ? `السلام عليكم، عايز عرض سعر من ${d.name}` : `السلام عليكم، عايز أستفسر من ${d.name}`)} target="_blank" rel="noreferrer">{cfg.cta === 'quote' ? CTA_LABEL.quote : CTA_LABEL.whatsapp}</a>;
+    return null;
+  };
+  const price = (n: number) => (n > 0 ? fmt(n) : 'حسب المعاينة');
+  const Prod = (p: SProd) => {
+    const img = safeImg(p.image_url);
+    if (cfg.layout === 'grid') return (<div key={p.id} className="sf-pc">{img ? <img src={img} alt="" loading="lazy" /> : <span className="sf-ph">{p.name.slice(0, 1)}</span>}<b>{p.name}</b><span><em>{fmt(p.price)}</em><small>/ {p.unit}</small></span></div>);
+    return (<div key={p.id} className="sf-pr">{cfg.template === 'catalog' && !preview && <input type="checkbox" aria-label="ضيف لطلب عرض السعر" checked={!!pickd[p.id]} onChange={(e) => setPickd({ ...pickd, [p.id]: e.target.checked })} />}{img ? <img src={img} alt="" loading="lazy" /> : <span className="sf-ph s">{p.name.slice(0, 1)}</span>}<span className="sf-nm"><b>{p.name}</b><small>{p.category ? p.category + ' · ' : ''}{p.unit}</small></span><span className="sf-pp"><em>{fmt(p.price)}</em>{cfg.template === 'pharma' && wa && !preview && <a href={msg(`السلام عليكم، هل ${p.name} متوفر؟`)} target="_blank" rel="noreferrer">اسأل عن التوفر</a>}</span></div>);
+  };
+  const block = (s: SectionKey) => {
+    if (!cfg.sections[s]) return null;
+    switch (s) {
+      case 'offer': return cfg.announcement ? <div key={s} className="sf-offer">{cfg.announcement}</div> : null;
+      case 'about': return d.description ? <section key={s} className="sf-sec"><h4>{SECTION_LABEL.about}</h4><p>{d.description}</p></section> : null;
+      case 'products': return d.show_catalog && d.category !== 'restaurant' ? (<section key={s} className="sf-sec"><h4>{SECTION_LABEL.products}</h4>
+        <input className="sf-search" placeholder={cfg.template === 'pharma' ? 'ابحث عن دواء أو منتج' : 'ابحث بالاسم'} value={q} onChange={(e) => setQ(e.target.value)} />
+        {cats.length > 1 && <div className="sf-cats"><button type="button" className={!cat ? 'on' : ''} onClick={() => setCat('')}>الكل</button>{cats.map((c) => <button key={c} type="button" className={cat === c ? 'on' : ''} onClick={() => setCat(c)}>{c}</button>)}</div>}
+        <div className={cfg.layout === 'grid' ? 'sf-grid' : 'sf-list'}>{shown.map(Prod)}</div>
+        {!shown.length && <small>{busy ? 'جاري التحميل…' : 'مفيش منتجات معروضة لسه.'}</small>}
+        {more && onMore && <button type="button" disabled={busy} onClick={onMore}>{busy ? '…' : 'عرض المزيد'}</button>}</section>) : null;
+      case 'services': return svcs.length || preview ? (<section key={s} className="sf-sec"><h4>{SECTION_LABEL.services}</h4><div className="sf-list">{svcs.map((v) => (<div key={v.id} className="sf-sv"><span className="sf-nm"><b>{v.name}</b>{v.duration_min > 0 && v.duration_min < 1440 && <small>{v.duration_min} دقيقة</small>}</span><span className="sf-pp"><em>{price(v.price)}</em>{!preview && (cfg.cta === 'book' || cfg.template === 'booking') && <button type="button" onClick={() => setBook(v)}>احجز</button>}</span></div>))}{!svcs.length && <small>الخدمات اللي هتضيفها من شاشة الخدمات هتظهر هنا.</small>}</div></section>) : null;
+      case 'gallery': return cfg.gallery.length ? <section key={s} className="sf-sec"><h4>{SECTION_LABEL.gallery}</h4><div className="sf-gal">{cfg.gallery.map((u) => <img key={u} src={u} alt="" loading="lazy" />)}</div></section> : null;
+      case 'hours': return d.hours ? <section key={s} className="sf-sec"><h4>{SECTION_LABEL.hours}</h4><p>{d.hours}</p></section> : null;
+      case 'contact': return (d.phone || d.whatsapp) ? <section key={s} className="sf-sec"><h4>{SECTION_LABEL.contact}</h4><div className="row">{tel && <a className="btnlink" href={preview ? undefined : `tel:${tel}`}>اتصال</a>}{wa && <a className="btnlink" href={preview ? undefined : msg(`السلام عليكم من دليل نوديفا: ${d.name}`)} target="_blank" rel="noreferrer">واتساب</a>}</div><small dir="ltr">{d.phone}</small></section> : null;
+      case 'map': return d.lat != null && d.lng != null ? <section key={s} className="sf-sec"><h4>{SECTION_LABEL.map}</h4>{d.address && <p>{d.address}</p>}{!preview && <MapView pins={[{ id: 'x', lat: d.lat, lng: d.lng, label: d.name, color: cfg.accent }]} height={180} />}{dir && !preview && <a className="btnlink" href={dir} target="_blank" rel="noreferrer">الاتجاهات</a>}</section> : null;
+    }
+  };
+  const cover = safeImg(d.cover_url); const logo = safeImg(d.logo_url);
+  return (<div className={`sf sf-${cfg.template}`} style={{ ['--ac' as any]: cfg.accent }}>
+    <header className="sf-hero" style={cover ? { backgroundImage: `linear-gradient(180deg,#0000 30%,#000a),url("${cover}")` } : undefined}>
+      <div className="sf-id">{logo ? <img src={logo} alt="" className="sf-logo" /> : <span className="sf-logo lg">{d.name.slice(0, 1)}</span>}<div><h2>{d.name}</h2>{cfg.tagline && <p>{cfg.tagline}</p>}</div></div>
+    </header>
+    <div className="sf-badges">{d.delivers && <span>توصيل للمنزل</span>}{cfg.badges.map((b) => <span key={b}>{b}</span>)}</div>
+    <div className="sf-actions">{cta()}{dir && !preview && <a className="sf-sec2" href={dir} target="_blank" rel="noreferrer">الاتجاهات</a>}</div>
+    {tpl.sections.map(block)}
+    {quoteItems.length > 0 && wa && <div className="sf-bar"><b>{quoteItems.length} صنف</b><a className="sf-cta" href={msg(`السلام عليكم، عايز عرض سعر على:\n${quoteItems.map((p) => '- ' + p.name + ' (' + p.unit + ')').join('\n')}`)} target="_blank" rel="noreferrer">ابعت طلب عرض السعر</a></div>}
+    {book && <BookSheet d={d} svcs={svcs} first={book === 'any' ? null : book} onClose={() => setBook(null)} wa={wa} />}
+  </div>);
+}
+function BookSheet({ d, svcs, first, onClose, wa }: { d: StoreData; svcs: SSvc[]; first: SSvc | null; onClose: () => void; wa: string }) {
+  const [f, setF] = useState({ svc: first?.id || '', name: '', phone: '', at: localInput(new Date(Date.now() + 86400000)), note: '' }); const [msg, setMsg] = useState(''); const [ok, setOk] = useState(false); const [busy, setBusy] = useState(false);
+  const send = async () => {
+    if (!d.id) return; setMsg(''); setBusy(true);
+    const { error } = await db().rpc('pub_request_booking', { p_id: d.id, p_service: f.svc || null, p_name: f.name, p_phone: f.phone, p_at: new Date(f.at).toISOString(), p_note: f.note || null });
+    setBusy(false); if (error) { const k = Object.keys(ERR).find((x) => error.message.includes(x)); return setMsg(k ? ERR[k] : 'تعذّر إرسال الطلب. جرّب تاني.'); } setOk(true);
+  };
+  return (<div className="modal-bg" role="dialog" aria-modal="true"><div className="modal-card" style={{ textAlign: 'start', maxWidth: 420 }}>
+    {ok ? <><b>وصل طلبك</b><p>{d.name} هيتواصل معاك على {f.phone} لتأكيد الميعاد.</p><div className="row">{wa && <a className="btnlink" href={`https://wa.me/${wa}`} target="_blank" rel="noreferrer">كلّمهم واتساب</a>}<button type="button" className="pay" onClick={onClose}>تمام</button></div></> : <>
+      <b>طلب حجز في {d.name}</b>
+      {svcs.length > 0 && <label>الخدمة<select value={f.svc} onChange={(e) => setF({ ...f, svc: e.target.value })}><option value="">أي خدمة / استفسار</option>{svcs.map((s) => <option key={s.id} value={s.id}>{s.name}{s.price > 0 ? ` — ${fmt(s.price)}` : ''}</option>)}</select></label>}
+      <input placeholder="اسمك" value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} /><input dir="ltr" inputMode="tel" placeholder="رقم التليفون" value={f.phone} onChange={(e) => setF({ ...f, phone: e.target.value })} />
+      <label>الميعاد المناسب<input type="datetime-local" value={f.at} onChange={(e) => setF({ ...f, at: e.target.value })} /></label><textarea placeholder="ملاحظات (اختياري)" maxLength={300} value={f.note} onChange={(e) => setF({ ...f, note: e.target.value })} />
+      {msg && <div className="msg">{msg}</div>}<small>ده طلب بس، الحجز بيتأكد بعد ما النشاط يرد عليك.</small><div className="row"><button type="button" className="pay" disabled={busy} onClick={send}>{busy ? '…' : 'إرسال الطلب'}</button><button type="button" onClick={onClose}>إلغاء</button></div></>}
+  </div></div>);
+}

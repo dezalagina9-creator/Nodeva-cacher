@@ -92,3 +92,36 @@ em{font-style:normal;font-size:12px;padding:2px 8px;border-radius:99px;backgroun
 .vchip{position:absolute;top:10px;inset-inline-start:10px;padding:5px 14px;font-size:13px;border-radius:99px;background:var(--soft);border:1px solid var(--line);color:var(--petrol)}
 .modal-bg{position:fixed;inset:0;background:#0008;display:grid;place-items:center;padding:16px;z-index:50}
 .modal-card{background:#fff;border-radius:16px;padding:22px;width:min(340px,100%);display:flex;flex-direction:column;gap:10px;text-align:center}
+
+/* ===== المتجر العام: كل قالب له هوية (المتغير --ac هو لون صاحب النشاط) ===== */
+.sf{--ac:#0f766e;border-radius:16px;overflow:hidden;background:#fff;border:1px solid var(--line);display:flex;flex-direction:column;gap:0}
+.sf-hero{background:linear-gradient(135deg,var(--ac),#000a);background-size:cover;background-position:center;color:#fff;padding:18px 14px;min-height:120px;display:flex;align-items:flex-end}
+.sf-id{display:flex;gap:12px;align-items:center}.sf-id h2{margin:0;font-size:22px}.sf-id p{margin:2px 0 0;opacity:.92;font-size:14px}
+.sf-logo{width:58px;height:58px;border-radius:14px;object-fit:cover;background:#fff;border:2px solid #fff;flex:none}.sf-logo.lg{display:grid;place-items:center;background:#fff;color:var(--ac);font-weight:800;font-size:24px}
+.sf-badges{display:flex;flex-wrap:wrap;gap:6px;padding:10px 14px 0}.sf-badges span{font-size:12px;font-weight:700;padding:3px 10px;border-radius:99px;background:color-mix(in srgb,var(--ac) 12%,#fff);color:var(--ac);border:1px solid color-mix(in srgb,var(--ac) 30%,#fff)}
+.sf-actions{display:flex;gap:8px;flex-wrap:wrap;padding:12px 14px}
+.sf-cta{display:inline-flex;align-items:center;justify-content:center;padding:11px 20px;border-radius:12px;background:var(--ac);color:#fff;font-weight:800;border:0;text-decoration:none;cursor:pointer;font-size:15px}
+.sf-sec2{display:inline-flex;align-items:center;padding:11px 16px;border-radius:12px;border:1.5px solid var(--ac);color:var(--ac);font-weight:700;text-decoration:none}
+.sf-offer{margin:4px 14px;padding:10px 12px;border-radius:10px;background:color-mix(in srgb,var(--ac) 10%,#fff);border:1px dashed var(--ac);font-weight:700;color:var(--ac)}
+.sf-sec{padding:10px 14px 14px;display:flex;flex-direction:column;gap:8px}.sf-sec h4{margin:0;font-size:16px;color:var(--ac)}.sf-sec p{margin:0;line-height:1.7}
+.sf-search{width:100%}.sf-cats{display:flex;gap:6px;overflow-x:auto;padding-bottom:2px}.sf-cats button{white-space:nowrap;border-radius:99px;padding:5px 13px}.sf-cats button.on{background:var(--ac);color:#fff;border-color:var(--ac)}
+.sf-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.sf-pc{display:flex;flex-direction:column;gap:4px;min-width:0}.sf-pc img,.sf-pc .sf-ph{width:100%;aspect-ratio:4/5;object-fit:cover;border-radius:12px;background:color-mix(in srgb,var(--ac) 10%,#fff)}.sf-pc b{font-size:14px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.sf-pc em{font-style:normal;font-weight:800;color:var(--ac)}.sf-pc small{margin-inline-start:4px}
+.sf-ph{display:grid;place-items:center;color:var(--ac);font-weight:800;font-size:28px}.sf-ph.s{width:44px;height:44px;border-radius:10px;background:color-mix(in srgb,var(--ac) 12%,#fff);font-size:18px;flex:none}
+.sf-list{display:flex;flex-direction:column}.sf-pr,.sf-sv{display:flex;align-items:center;gap:10px;padding:9px 2px;border-bottom:1px solid var(--line)}.sf-pr img{width:44px;height:44px;object-fit:cover;border-radius:10px;flex:none}
+.sf-nm{display:flex;flex-direction:column;min-width:0;flex:1}.sf-nm b{overflow:hidden;text-overflow:ellipsis}.sf-pp{display:flex;flex-direction:column;align-items:flex-end;gap:4px}.sf-pp em{font-style:normal;font-weight:800;color:var(--ac)}.sf-pp a,.sf-pp button{font-size:12px;padding:3px 10px}
+.sf-gal{display:grid;grid-template-columns:repeat(auto-fill,minmax(120px,1fr));gap:6px}.sf-gal img{width:100%;aspect-ratio:1;object-fit:cover;border-radius:10px}
+.sf-bar{position:sticky;bottom:0;display:flex;justify-content:space-between;align-items:center;gap:10px;padding:10px 14px;background:#fff;border-top:2px solid var(--ac)}
+/* بوتيك: غلاف طويل وعنوان كبير */
+.sf-boutique .sf-hero{min-height:230px;align-items:flex-end;justify-content:center;text-align:center}.sf-boutique .sf-id{flex-direction:column;text-align:center}.sf-boutique .sf-id h2{font-size:28px;letter-spacing:.5px}.sf-boutique .sf-actions{justify-content:center}.sf-boutique .sf-sec h4{text-align:center;font-weight:600;letter-spacing:1px}
+/* ماركت: شريط علوي ملوّن وقايمة مكتظة */
+.sf-market .sf-hero{min-height:96px;border-bottom:4px solid #0003}.sf-market .sf-id h2{font-size:20px}.sf-market .sf-pr{padding:6px 2px}
+/* صيدلية: نظيف وطبي، لون واحد وكروت بيضاء */
+.sf-pharma .sf-hero{background:#fff;color:var(--ac);border-bottom:3px solid var(--ac);min-height:90px}.sf-pharma .sf-hero[style]{color:#fff}.sf-pharma .sf-badges span{background:var(--ac);color:#fff;border-color:var(--ac)}
+/* كتالوج: جداول مواصفات وخلفية رمادية */
+.sf-catalog{background:var(--soft)}.sf-catalog .sf-hero{border-radius:0 0 22px 0}.sf-catalog .sf-sec{background:#fff;margin:8px 10px;border-radius:12px;border:1px solid var(--line)}.sf-catalog .sf-pr{padding-inline:6px}
+/* حجوزات: خدمات كبطاقات كبيرة */
+.sf-booking .sf-sv{padding:12px;margin-bottom:8px;border:1px solid var(--line);border-radius:14px;border-bottom:1px solid var(--line)}.sf-booking .sf-list{gap:0}.sf-booking .sf-hero{min-height:150px}
+/* معرض أعمال: صور كبيرة وعناوين ضخمة */
+.sf-showcase .sf-hero{min-height:200px;background:linear-gradient(160deg,#0f172a,var(--ac))}.sf-showcase .sf-id h2{font-size:26px}.sf-showcase .sf-gal{grid-template-columns:repeat(2,1fr)}.sf-showcase .sf-gal img:first-child{grid-column:span 2;aspect-ratio:16/9}
+.sf-resto .sf-hero{min-height:200px}.sf-resto .sf-cta{width:100%;font-size:17px;padding:14px}

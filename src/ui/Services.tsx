@@ -1,18 +1,18 @@
 import { useEffect, useState } from 'react';
-import { fmt, toMinor } from '../core';
+import { fmt, toMinor, mergedProfile } from '../core';
 import { db } from './cloud';
 import type { Ctx } from './session';
 type Screen = 'svc_bookings' | 'svc_clients' | 'svc_services';
 interface Cl { id: string; name: string; phone: string | null; notes: string | null } interface Sv { id: string; name: string; price: number; duration_min: number; is_active: boolean }
 interface Bk { id: string; client_id: string | null; title: string; starts_at: string; duration_min: number; price: number; paid: number; status: string; notes: string | null; svc_clients: { name: string } | null }
-const ST: Record<string, string> = { booked: 'محجوز', done: 'تم', cancelled: 'ملغي', no_show: 'ما حضرش' };
+const ST: Record<string, string> = { requested: 'طلب جديد من الدليل', booked: 'محجوز', done: 'تم', cancelled: 'ملغي', no_show: 'ما حضرش' };
 const labels = (biz: string) => biz === 'health' ? { c: 'المرضى', c1: 'مريض', b: 'المواعيد', b1: 'موعد', s: 'الخدمات والكشوفات' } : biz === 'tourism' ? { c: 'العملاء', c1: 'عميل', b: 'الحجوزات', b1: 'حجز', s: 'الرحلات والباقات' } : { c: 'العملاء', c1: 'عميل', b: 'الحجوزات', b1: 'حجز', s: 'الخدمات والأسعار' };
 const localInput = (d: Date) => new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
 /** نظام الحجوزات للمستشفيات/العيادات وشركات السياحة والخدمات: عملاء + خدمات بأسعار + حجوزات بمدفوعات */
 export default function Services({ ctx, screen }: { ctx: Ctx; screen: Screen }) {
   const L = labels(ctx.businessType); const tid = ctx.profile.tenant_id!;
   if (screen === 'svc_clients') return <Clients tid={tid} L={L} />;
-  if (screen === 'svc_services') return <Svcs tid={tid} L={L} />;
+  if (screen === 'svc_services') return <Svcs tid={tid} L={L} acts={ctx.activities || []} />;
   return <Bookings tid={tid} L={L} />;
 }
 function Clients({ tid, L }: { tid: string; L: ReturnType<typeof labels> }) {
@@ -23,13 +23,15 @@ function Clients({ tid, L }: { tid: string; L: ReturnType<typeof labels> }) {
   return (<div className="card"><h3>{L.c}</h3><div className="row"><input placeholder="الاسم" value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} /><input dir="ltr" inputMode="tel" placeholder="التليفون" value={f.phone} onChange={(e) => setF({ ...f, phone: e.target.value })} /><input placeholder="ملاحظات" value={f.notes} onChange={(e) => setF({ ...f, notes: e.target.value })} /><button className="pay" onClick={add}>إضافة {L.c1}</button></div>{msg && <div className="msg">{msg}</div>}
     <input placeholder="بحث بالاسم" value={q} onChange={(e) => setQ(e.target.value)} />{rows.map((c) => <div key={c.id} className="prow"><span><b>{c.name}</b> {c.notes && <small>{c.notes}</small>}</span><span dir="ltr">{c.phone}</span></div>)}{!rows.length && <small>مفيش نتايج.</small>}</div>);
 }
-function Svcs({ tid, L }: { tid: string; L: ReturnType<typeof labels> }) {
+function Svcs({ tid, L, acts }: { tid: string; L: ReturnType<typeof labels>; acts: string[] }) {
   const [rows, setRows] = useState<Sv[]>([]); const [f, setF] = useState({ name: '', price: '', dur: '30' }); const [msg, setMsg] = useState('');
   const load = async () => setRows(((await db().from('svc_services').select('id,name,price,duration_min,is_active').order('name').limit(300)).data as Sv[]) || []);
   useEffect(() => { load(); }, []);
   const add = async () => { const pr = toMinor(f.price || '0'); if (!f.name.trim() || Number.isNaN(pr)) return setMsg('اكتب الاسم والسعر'); const { error } = await db().from('svc_services').insert({ tenant_id: tid, name: f.name.trim(), price: pr, duration_min: Math.max(5, Number(f.dur) || 30) }); if (error) return setMsg(error.message); setF({ name: '', price: '', dur: '30' }); setMsg(''); load(); };
+  const ready = mergedProfile(acts).services.filter((x) => !rows.some((r) => r.name === x.name));
+  const addReady = async () => { const { error } = await db().from('svc_services').insert(ready.map((x) => ({ tenant_id: tid, name: x.name, price: x.price, duration_min: Math.max(5, x.duration || 30) }))); setMsg(error ? error.message : 'اتضافت الخدمات الجاهزة. عدّل الأسعار على حسب أسعارك.'); load(); };
   const toggle = async (s: Sv) => { await db().from('svc_services').update({ is_active: !s.is_active }).eq('id', s.id); load(); };
-  return (<div className="card"><h3>{L.s}</h3><div className="row"><input placeholder="الاسم" value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} /><input inputMode="decimal" placeholder="السعر" value={f.price} onChange={(e) => setF({ ...f, price: e.target.value })} /><input inputMode="numeric" placeholder="المدة (دقيقة)" value={f.dur} onChange={(e) => setF({ ...f, dur: e.target.value })} /><button className="pay" onClick={add}>إضافة</button></div>{msg && <div className="msg">{msg}</div>}
+  return (<div className="card"><h3>{L.s}</h3><div className="row"><input placeholder="الاسم" value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} /><input inputMode="decimal" placeholder="السعر" value={f.price} onChange={(e) => setF({ ...f, price: e.target.value })} /><input inputMode="numeric" placeholder="المدة (دقيقة)" value={f.dur} onChange={(e) => setF({ ...f, dur: e.target.value })} /><button className="pay" onClick={add}>إضافة</button></div>{ready.length > 0 && <div className="card" style={{ background: 'var(--soft)' }}><b>خدمات جاهزة لنشاطك ({ready.length})</b><small>{ready.slice(0, 6).map((x) => x.name).join('، ')}{ready.length > 6 ? '…' : ''}</small><button type="button" className="pay" onClick={addReady}>ضيفها كلها</button></div>}{msg && <div className="msg">{msg}</div>}
     {rows.map((s) => <div key={s.id} className="prow" style={{ opacity: s.is_active ? 1 : .5 }}><span>{s.name} <small>{s.duration_min} د</small></span><span><b>{fmt(s.price)}</b> <button type="button" onClick={() => toggle(s)}>{s.is_active ? 'إيقاف' : 'تفعيل'}</button></span></div>)}{!rows.length && <small>ضيف أول خدمة.</small>}</div>);
 }
 function Bookings({ tid, L }: { tid: string; L: ReturnType<typeof labels> }) {
@@ -53,7 +55,7 @@ function Bookings({ tid, L }: { tid: string; L: ReturnType<typeof labels> }) {
       <input type="datetime-local" value={f.at} onChange={(e) => setF({ ...f, at: e.target.value })} /><input inputMode="decimal" placeholder="السعر" value={f.price} onChange={(e) => setF({ ...f, price: e.target.value })} /><input inputMode="decimal" placeholder="مدفوع مقدمًا" value={f.paid} onChange={(e) => setF({ ...f, paid: e.target.value })} /><button className="pay" onClick={add}>حجز {L.b1}</button></div>
     {!cls.length && <small>ضيف {L.c} الأول من شاشة {L.c}، والخدمات من شاشة الخدمات.</small>}{msg && <div className="msg">{msg}</div>}
     <div className="row"><input type="date" value={day} onChange={(e) => setDay(e.target.value)} /><b>الإجمالي {fmt(total)} · المدفوع {fmt(got)} · المتبقي {fmt(total - got)}</b></div>
-    {rows.map((b) => <div key={b.id} className="prow" style={{ flexWrap: 'wrap', opacity: b.status === 'cancelled' ? .5 : 1 }}><span><b>{new Date(b.starts_at).toLocaleTimeString('ar-EG', { hour: '2-digit', minute: '2-digit' })}</b> {b.svc_clients?.name || '—'} · {b.title} <em>{ST[b.status]}</em></span>
-      <span>{fmt(b.paid)} / {fmt(b.price)} {b.paid < b.price && b.status !== 'cancelled' && <button type="button" onClick={() => pay(b)}>دفع</button>} {b.status === 'booked' && <><button type="button" onClick={() => upd(b.id, { status: 'done' })}>تم</button><button type="button" onClick={() => upd(b.id, { status: 'no_show' })}>ما حضرش</button><button type="button" onClick={() => upd(b.id, { status: 'cancelled' })}>إلغاء</button></>}</span></div>)}
+    {rows.map((b) => <div key={b.id} className="prow" style={{ flexWrap: 'wrap', opacity: b.status === 'cancelled' ? .5 : 1 }}><span><b>{new Date(b.starts_at).toLocaleTimeString('ar-EG', { hour: '2-digit', minute: '2-digit' })}</b> {b.svc_clients?.name || '—'} · {b.title} <em className={b.status === 'requested' ? 'ok' : ''}>{ST[b.status]}</em>{b.status === 'requested' && b.notes && <small> — {b.notes}</small>}</span>
+      <span>{fmt(b.paid)} / {fmt(b.price)} {b.paid < b.price && b.status !== 'cancelled' && <button type="button" onClick={() => pay(b)}>دفع</button>} {b.status === 'requested' && <><button type="button" className="pay" onClick={() => upd(b.id, { status: 'booked' })}>تأكيد</button><button type="button" onClick={() => upd(b.id, { status: 'cancelled' })}>رفض</button></>}{b.status === 'booked' && <><button type="button" onClick={() => upd(b.id, { status: 'done' })}>تم</button><button type="button" onClick={() => upd(b.id, { status: 'no_show' })}>ما حضرش</button><button type="button" onClick={() => upd(b.id, { status: 'cancelled' })}>إلغاء</button></>}</span></div>)}
     {!rows.length && <small>مفيش {L.b} في اليوم ده.</small>}</div>);
 }
