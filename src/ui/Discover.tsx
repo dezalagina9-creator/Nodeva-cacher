@@ -23,18 +23,18 @@ function Shell({ title, onBack, children }: { title: string; onBack: () => void;
   return (<div className="login"><div className="box wide"><div className="row"><button type="button" onClick={onBack}>رجوع</button><h3 style={{ margin: 0 }}>{title}</h3></div>{children}</div></div>);
 }
 function List({ cat, sub, title, pos, locMsg, locate, onBack, onPick }: { cat: PubCategory; sub: string | null; title: string; pos: { lat: number; lng: number } | null; locMsg: string; locate: () => void; onBack: () => void; onPick: (id: string) => void }) {
-  const [rows, setRows] = useState<Item[]>([]); const [q, setQ] = useState(''); const [more, setMore] = useState(false); const [busy, setBusy] = useState(true); const [err, setErr] = useState(''); const [onlyDeliver, setOnlyDeliver] = useState(false);
-  const load = async (off: number, reset: boolean) => { setBusy(true); setErr(''); const { data, error } = await db().rpc('pub_search', { p_category: cat, p_sub: sub || null, p_lat: pos?.lat ?? null, p_lng: pos?.lng ?? null, p_q: q.trim() || null, p_limit: PAGE, p_offset: off }); setBusy(false); if (error) return setErr('تعذّر التحميل. اتأكد من الإنترنت.'); const d = (data as Item[]) || []; setRows((r) => (reset ? d : [...r, ...d])); setMore(d.length === PAGE); };
-  useEffect(() => { const id = setTimeout(() => load(0, true), 250); return () => clearTimeout(id); }, [cat, sub, pos?.lat, pos?.lng, q]);
+  const [rows, setRows] = useState<Item[]>([]); const [q, setQ] = useState(''); const [more, setMore] = useState(false); const [busy, setBusy] = useState(true); const [err, setErr] = useState(''); const [onlyDeliver, setOnlyDeliver] = useState(false); const [radius, setRadius] = useState<number | null>(null);
+  const load = async (off: number, reset: boolean) => { setBusy(true); setErr(''); const { data, error } = await db().rpc('pub_search', { p_category: cat, p_sub: sub || null, p_lat: pos?.lat ?? null, p_lng: pos?.lng ?? null, p_q: q.trim() || null, p_limit: PAGE, p_offset: off, p_radius_km: pos ? radius : null }); setBusy(false); if (error) return setErr('تعذّر التحميل. اتأكد من الإنترنت.'); const d = (data as Item[]) || []; setRows((r) => (reset ? d : [...r, ...d])); setMore(d.length === PAGE); };
+  useEffect(() => { const id = setTimeout(() => load(0, true), 250); return () => clearTimeout(id); }, [cat, sub, pos?.lat, pos?.lng, q, radius]);
   const shown = onlyDeliver ? rows.filter((r) => r.delivers) : rows;
   return (<Shell title={title} onBack={onBack}>
     <input placeholder="ابحث بالاسم" value={q} onChange={(e) => setQ(e.target.value)} />
     <div className="row"><label><input type="checkbox" checked={onlyDeliver} onChange={(e) => setOnlyDeliver(e.target.checked)} /> فيه توصيل للمنزل بس</label>{!pos && <button type="button" onClick={locate}>رتّب بالأقرب ليّ</button>}</div>
-    {locMsg && <small>{locMsg}</small>}{err && <div className="msg">{err}</div>}
+    {pos && <div className="row"><small>المحيط:</small>{[1, 3, 5, 10, 25].map((k) => <button key={k} type="button" className={radius === k ? 'on' : ''} onClick={() => setRadius(k)}>{k} كم</button>)}<button type="button" className={radius == null ? 'on' : ''} onClick={() => setRadius(null)}>الكل</button></div>}{locMsg && <small>{locMsg}</small>}{err && <div className="msg">{err}</div>}
     {busy && !rows.length ? <div className="skel"><i /><i /><i /></div> : shown.length ? shown.map((r) => (<button key={r.id} type="button" className="plc" onClick={() => onPick(r.id)}>
       {r.logo_url ? <img src={r.logo_url} alt="" loading="lazy" width={48} height={48} /> : <span className="lg">{r.name.slice(0, 1)}</span>}
       <span className="tx"><b>{r.name}</b><small>{r.address || ''}</small></span>
-      <span className="bd">{r.distance_km != null && <em>{fmtKm(r.distance_km)}</em>}{r.delivers && <em className="ok">توصيل</em>}</span></button>)) : !busy && <div className="msg">مفيش أنشطة في القسم ده لسه.</div>}
+      <span className="bd">{r.distance_km != null && <em>{fmtKm(r.distance_km)}</em>}{r.delivers && <em className="ok">توصيل</em>}</span></button>)) : !busy && <div className="msg">{radius ? 'مفيش أنشطة في المحيط ده. جرّب محيط أكبر.' : 'مفيش أنشطة في القسم ده لسه.'}</div>}
     {more && <button type="button" disabled={busy} onClick={() => load(rows.length, false)}>{busy ? '…' : 'عرض المزيد'}</button>}
   </Shell>);
 }

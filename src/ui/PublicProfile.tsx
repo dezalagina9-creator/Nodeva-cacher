@@ -3,18 +3,18 @@ import { PUB_CATEGORIES, SHOP_SUBS, pubCategoryFor } from '../core';
 import { db } from './cloud';
 import type { Ctx } from './session';
 import MapView from './MapView';
-interface P { listed: boolean; category: string; subcategory: string; description: string; logo_url: string; cover_url: string; phone: string; whatsapp: string; address: string; lat: number | null; lng: number | null; hours: string; delivers: boolean; show_catalog: boolean }
+interface P { listed: boolean; category: string; subcategory: string; description: string; logo_url: string; cover_url: string; phone: string; whatsapp: string; address: string; lat: number | null; lng: number | null; hours: string; delivers: boolean; show_catalog: boolean; location_confirmed: boolean }
 /** ملف النشاط العام: اللي الزائر بيشوفه في الدليل (من غير أي بيانات حسابات). المالك بس. */
 export default function PublicProfile({ ctx }: { ctx: Ctx }) {
-  const tid = ctx.profile.tenant_id!; const [p, setP] = useState<P | null>(null); const [msg, setMsg] = useState(''); const [busy, setBusy] = useState(false);
-  useEffect(() => { db().from('public_profiles').select('*').eq('tenant_id', tid).maybeSingle().then(({ data }) => { const d: any = data || {}; setP({ listed: !!d.listed, category: d.category || pubCategoryFor(ctx.businessType), subcategory: d.subcategory || '', description: d.description || '', logo_url: d.logo_url || '', cover_url: d.cover_url || '', phone: d.phone || '', whatsapp: d.whatsapp || '', address: d.address || '', lat: d.lat ?? null, lng: d.lng ?? null, hours: d.hours || '', delivers: !!d.delivers, show_catalog: d.show_catalog ?? true }); }); }, [tid]);
+  const tid = ctx.profile.tenant_id!; const [p, setP] = useState<P | null>(null); const [msg, setMsg] = useState(''); const [busy, setBusy] = useState(false); const [ask, setAsk] = useState(false);
+  useEffect(() => { db().from('public_profiles').select('*').eq('tenant_id', tid).maybeSingle().then(({ data }) => { const d: any = data || {}; setP({ listed: !!d.listed, category: d.category || pubCategoryFor(ctx.businessType), subcategory: d.subcategory || '', description: d.description || '', logo_url: d.logo_url || '', cover_url: d.cover_url || '', phone: d.phone || '', whatsapp: d.whatsapp || '', address: d.address || '', lat: d.lat ?? null, lng: d.lng ?? null, hours: d.hours || '', delivers: !!d.delivers, show_catalog: d.show_catalog ?? true, location_confirmed: !!d.location_confirmed }); }); }, [tid]);
   if (!p) return <div className="card">جاري التحميل…</div>;
   const set = (k: keyof P, v: any) => setP({ ...p, [k]: v });
-  const locate = () => navigator.geolocation?.getCurrentPosition((x) => setP({ ...p, lat: x.coords.latitude, lng: x.coords.longitude }), () => setMsg('مقدرناش نعرف مكانك. اضغط على الخريطة لتحديده.'));
+  const locate = () => navigator.geolocation?.getCurrentPosition((x) => setP({ ...p, lat: x.coords.latitude, lng: x.coords.longitude, location_confirmed: false }), () => setMsg('مقدرناش نعرف مكانك. اضغط على الخريطة لتحديده.'));
   const url = (v: string) => !v || /^https:\/\//i.test(v);
   const save = async () => {
     setMsg(''); if (!url(p.logo_url) || !url(p.cover_url)) return setMsg('روابط الصور لازم تبدأ بـ https://');
-    if (p.listed && (p.lat == null || p.lng == null)) return setMsg('حدد موقع النشاط على الخريطة الأول عشان يظهر للزوّار بالمسافة.');
+    if (p.listed && !p.location_confirmed) return setMsg('أكّد موقع النشاط الأول (زرار «تأكيد الموقع») عشان يظهر للزوّار اللي في محيطك.');
     setBusy(true); const { error } = await db().from('public_profiles').upsert({ tenant_id: tid, ...p, subcategory: p.subcategory || null, updated_at: new Date().toISOString() }); setBusy(false); setMsg(error ? error.message : 'اتحفظ');
   };
   return (<div className="card"><h3>ملف النشاط العام</h3><p>ده اللي الزوّار بيشوفوه في الدليل. مفيش فيه أي حسابات أو بيانات داخلية.</p>
@@ -31,6 +31,8 @@ export default function PublicProfile({ ctx }: { ctx: Ctx }) {
     <label><input type="checkbox" checked={p.delivers} onChange={(e) => set('delivers', e.target.checked)} /> فيه توصيل للمنزل</label>
     {p.category !== 'restaurant' && <label><input type="checkbox" checked={p.show_catalog} onChange={(e) => set('show_catalog', e.target.checked)} /> اعرض أصنافي وأسعارها للزوّار</label>}
     <div className="row"><b>الموقع على الخريطة</b><button type="button" onClick={locate}>استخدم موقعي الحالي</button></div>
-    <MapView pick={p.lat != null && p.lng != null ? { lat: p.lat, lng: p.lng } : null} onPick={(x) => setP({ ...p, lat: x.lat, lng: x.lng })} height={260} />
+    <MapView pick={p.lat != null && p.lng != null ? { lat: p.lat, lng: p.lng } : null} onPick={(x) => setP({ ...p, lat: x.lat, lng: x.lng, location_confirmed: false })} height={260} />
+    {p.lat != null && <div className="row"><small dir="ltr">{p.lat.toFixed(5)}, {p.lng?.toFixed(5)}</small>{p.location_confirmed ? <em className="ok">الموقع مؤكَّد</em> : <button type="button" className="pay" onClick={() => setAsk(true)}>تأكيد الموقع</button>}</div>}
+    {ask && <div className="modal-bg" role="dialog" aria-modal="true"><div className="modal-card"><b>تأكيد موقع النشاط</b><p>الدبوس على الخريطة هو مكان نشاطك بالظبط؟ الزوّار هيشوفوك لو كانوا في محيطك على أساس الموقع ده.</p><div className="row" style={{ justifyContent: 'center' }}><button type="button" className="pay" onClick={() => { setP({ ...p, location_confirmed: true }); setAsk(false); }}>تأكيد</button><button type="button" onClick={() => setAsk(false)}>إلغاء</button></div></div></div>}
     {msg && <div className="msg">{msg}</div>}<button className="pay" disabled={busy} onClick={save}>{busy ? '…' : 'حفظ'}</button></div>);
 }

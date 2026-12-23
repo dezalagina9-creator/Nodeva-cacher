@@ -42,25 +42,30 @@ function Login({ onCtx, reset, onGuest, onDelivery, onVisit }: { onCtx: (c: Ctx)
   const goGoogle = async (apple = false) => { setMsg(''); setBusy(true); try { await (apple ? appleSignIn() : googleSignIn()); const { data } = await db().auth.getSession(); if (data.session?.user.email) onCtx(await loadContext(data.session.user.email)); } catch (e: any) { fail(e); } finally { setBusy(false); } };
   const goPw = async () => { setMsg(''); setBusy(true); try { onCtx(off ? await offlineLogin(email.trim(), pw) : await signIn(email.trim(), pw)); } catch (e: any) { fail(e); } finally { setBusy(false); } };
   return (<div className="login"><form className="box" onSubmit={(e) => { e.preventDefault(); goPw(); }}>
+    <button type="button" className="vchip" onClick={onVisit}>{t('زائر')}</button>
     <div className="brand"><AnimatedLogo size={96} loop /><div className="name">{t('نوديفا ون')}</div><div className="tag">{t('نظام واحد للمحلات والمولات والمطاعم')}</div></div>
-    <button type="button" className="gbtn" disabled={busy || off} onClick={() => goGoogle()}><GoogleG /><span>{t('الدخول بحساب جوجل')}</span></button>
-    <button type="button" className="gbtn abtn" disabled={busy || off} onClick={() => goGoogle(true)}><span aria-hidden="true"></span><span>{t('الدخول بحساب Apple')}</span></button>
+    <input dir="ltr" autoComplete="username" autoCapitalize="none" autoCorrect="off" placeholder={t('اسم المستخدم (الإيميل)')} value={email} onChange={(e) => setEmail(e.target.value)} />
+    <input type="password" autoComplete="current-password" placeholder={t('كلمة السر')} value={pw} onChange={(e) => setPw(e.target.value)} />
+    <button className="pay" type="submit" disabled={busy || !email || !pw}>{busy ? '…' : t('تسجيل الدخول')}</button>
     {off && <small>{t('مفيش إنترنت: ادخل بالإيميل وكلمة السر اللي حددتها قبل كده.')}</small>}
-    <button type="button" className="link" onClick={() => setMore(!more)}>{more ? t('إخفاء') : t('الدخول بالإيميل وكلمة السر')}</button>
-    {more && <><input dir="ltr" type="email" autoComplete="username" autoCapitalize="none" placeholder={t('الإيميل')} value={email} onChange={(e) => setEmail(e.target.value)} />
-      <input type="password" autoComplete="current-password" placeholder={t('كلمة السر')} value={pw} onChange={(e) => setPw(e.target.value)} />
-      <button className="pay" type="submit" disabled={busy || !email || !pw}>{busy ? '…' : t('دخول')}</button></>}
-    {msg === 'NO_INVITE' ? <NoInvite /> : msg && <div className="msg">{msg}</div>}
-    <button type="button" className="pay" onClick={onVisit}>{t('تصفح كزائر (من غير حساب)')}</button><div className="row" style={{ justifyContent: 'center' }}><button type="button" onClick={onGuest}>{t('أنا زائر في المطعم')}</button><button type="button" onClick={onDelivery}>{t('اطلب توصيل لبيتي')}</button></div><LangBtn />{!isBaked && <small onClick={reset}>{t('تغيير إعدادات الاتصال')}</small>}</form></div>);
+    <button type="button" className="gbtn" disabled={busy || off} onClick={() => goGoogle()}><GoogleG /><span>{t('تسجيل الدخول بجوجل')}</span></button>
+    <button type="button" className="gbtn abtn" disabled={busy || off} onClick={() => goGoogle(true)}><span aria-hidden="true"></span><span>{t('تسجيل الدخول بـ Apple')}</span></button>
+    {msg && <div className="msg">{msg}</div>}
+    <div className="row" style={{ justifyContent: 'center' }}><button type="button" onClick={onGuest}>{t('أنا زائر في المطعم')}</button><button type="button" onClick={onDelivery}>{t('اطلب توصيل لبيتي')}</button></div><LangBtn />{!isBaked && <small onClick={reset}>{t('تغيير إعدادات الاتصال')}</small>}</form></div>);
 }
 function NoInvite() { const [w, setW] = useState(''); useEffect(() => { db().rpc('nv_contact').then(({ data }) => setW(((data as any)?.whatsapp || '').replace(/\D/g, ''))).catch(() => {}); }, []); return (<div className="msg">حسابك لسه مش مفعّل في أي نشاط. تواصل مع الدعم عشان يفعّله بإيميلك.{w && <> <a href={`https://wa.me/${w}?text=${encodeURIComponent('عايز أفعّل حسابي على Nodeva One')}`} target="_blank" rel="noreferrer">واتساب الدعم</a></>}</div>); }
+function LogoutBtn({ onOut, cls }: { onOut: () => void; cls?: string }) {
+  const t = useT(); const [ask, setAsk] = useState(false);
+  return (<><button type="button" className={cls} onClick={() => setAsk(true)}>{t('خروج')}</button>
+    {ask && <div className="modal-bg" role="dialog" aria-modal="true" onClick={() => setAsk(false)}><div className="modal-card" onClick={(e) => e.stopPropagation()}><b>{t('تسجيل الخروج')}</b><p>{t('متأكد إنك عايز تخرج من حسابك؟')}</p><div className="row" style={{ justifyContent: 'center' }}><button type="button" className="pay" autoFocus onClick={() => { setAsk(false); onOut(); }}>{t('تأكيد')}</button><button type="button" onClick={() => setAsk(false)}>{t('إلغاء')}</button></div></div></div>}</>);
+}
 function Home({ name, ctx, noInv, onVisit, onWork, onOut }: { name: string; ctx: Ctx | null; noInv: boolean; onVisit: () => void; onWork: () => void; onOut: () => void }) {
   const t = useT(); const [owner, setOwner] = useState(false);
   return (<div className="login"><div className="box wide"><div className="brand"><AnimatedLogo size={72} /><div className="name">{name ? `${t('أهلًا')} ${name}` : t('نوديفا ون')}</div><div className="tag">{t('اختار إنت مين')}</div></div>
     <div className="cards"><button className="bigcard" onClick={onVisit}><span className="ic">🔎</span><b>{t('أنا زائر عادي')}</b><small>{t('أدوّر على مطعم أو محل أو خدمة')}</small></button>
       <button className="bigcard" onClick={() => (ctx ? onWork() : setOwner(true))}><span className="ic">🏪</span><b>{t('أدير نشاطي')}</b><small>{ctx ? t('ادخل لشغلك') : t('صاحب محل أو مطعم أو شركة أو مستشفى')}</small></button></div>
     {owner && !ctx && <NoInvite />}{noInv && !owner && <small>{t('لو صاحب نشاط وحسابك لسه مش مفعّل، اختار «أدير نشاطي».')}</small>}
-    <button type="button" onClick={onOut}>{t('خروج')}</button><LangBtn /></div></div>);
+    <LogoutBtn onOut={onOut} /><LangBtn /></div></div>);
 }
 function App() {
   const t = useT(); useLang();
@@ -87,7 +92,7 @@ function App() {
   if (guest) return <Suspense fallback={<div className="card">{t('جاري التحميل…')}</div>}><CustomerApp code={guest.code} table={guest.table} startedMs={guest.at} onExit={() => setGuest(null)} /></Suspense>;
   if (!ctx && gScan) return <GuestEntry onGuest={(g) => { setGuest(g); setGScan(false); }} onBack={() => setGScan(false)} />;
   if (!ctx) return <Login onNoInvite={() => setNoInv(true)} onVisit={() => setVisit(true)} onGuest={() => setGScan(true)} onDelivery={() => setView('delivery')} onCtx={setCtx} reset={() => { clearCfg(); resetClient(); setCfg(false); }} />;
-  return (<div><div className="top"><Mark size={30} /><b>{ctx.profile.full_name}</b>{allTabs.map(([k, n]) => <button key={k} className={tab === k ? 'on' : ''} onClick={() => setTab(k)}>{t(n)}</button>)}<span className="sp" /><LangBtn /><button onClick={async () => { await signOut(); setCtx(null); setWork(false); }}>{t('خروج')}</button></div>
+  return (<div><div className="top"><Mark size={30} /><b>{ctx.profile.full_name}</b>{allTabs.map(([k, n]) => <button key={k} className={tab === k ? 'on' : ''} onClick={() => setTab(k)}>{t(n)}</button>)}<span className="sp" /><LangBtn /><LogoutBtn onOut={async () => { await signOut(); setCtx(null); setWork(false); }} /></div>
     {ctx.sub?.clock && <div className="msg" style={{ margin: 8 }}>{t('ساعة الجهاز اتغيّرت لورا. اظبط التاريخ والوقت وادخل أونلاين مرة عشان التطبيق يكمّل.')}</div>}{ctx.sub && !blocked && role !== 'super_admin' && (() => { const b = subBanner(ctx.sub!.state, ctx.sub!.days_left); return b === 'none' ? null : <div className="msg" style={{ margin: 8, cursor: 'pointer' }} onClick={() => setTab('account')}>{b === 'trial' ? `تجربة مجانية: باقي ${ctx.sub!.days_left} يوم` : b === 'trial_warn' ? `التجربة قربت تخلص (باقي ${ctx.sub!.days_left} يوم). دوس هنا للاشتراك.` : `الاشتراك هيخلص بعد ${ctx.sub!.days_left} يوم. دوس هنا للتجديد.`}</div>; })()}
     {tab === 'account' && <Account ctx={ctx} onRefresh={async () => setCtx(await loadContext(ctx.email))} onDeleted={() => { setCtx(null); setTab(''); }} />}{tab === 'ct_projects' && <Projects ctx={ctx} />}
     {tab === 'pos' && <Pos ctx={ctx} />}{tab === 'invoices' && <Invoices />}{tab === 'rep_sales' && <Reports ctx={ctx} allowed={allowed} />}{tab === 'products' && <Products ctx={ctx} />}{tab === 'parties' && <Parties ctx={ctx} />}{tab === 'owner_settings' && <OwnerSettings ctx={ctx} />}{tab === 'debts' && <Debts ctx={ctx} />}{tab === 'public_profile' && <PublicProfile ctx={ctx} />}{tab.startsWith('svc_') && <Services ctx={ctx} screen={tab as any} />}{tab === 'stock' && <StockView ctx={ctx} />}{tab === 'stocktake' && <Stocktake ctx={ctx} />}{tab === 'barcode_print' && <BarcodePrint ctx={ctx} />}{tab.startsWith('hr_') && <Hr ctx={ctx} screen={tab as any} />}{tab === 'hardware' && <Hardware />}{tab === 'admin' && <Admin />}

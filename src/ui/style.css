@@ -88,3 +88,7 @@ em{font-style:normal;font-size:12px;padding:2px 8px;border-radius:99px;backgroun
 @keyframes sk{to{background-position:-200% 0}}
 @media (prefers-reduced-motion:reduce){.skel i{animation:none}}
 .abtn{background:#000;color:#fff;border-color:#000}.abtn:hover{background:#222}
+.login form.box{position:relative}
+.vchip{position:absolute;top:10px;inset-inline-start:10px;padding:5px 14px;font-size:13px;border-radius:99px;background:var(--soft);border:1px solid var(--line);color:var(--petrol)}
+.modal-bg{position:fixed;inset:0;background:#0008;display:grid;place-items:center;padding:16px;z-index:50}
+.modal-card{background:#fff;border-radius:16px;padding:22px;width:min(340px,100%);display:flex;flex-direction:column;gap:10px;text-align:center}
