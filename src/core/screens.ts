@@ -11,7 +11,7 @@ export const MODULES: ModuleDef[] = [
   { key: 'contracting', name: 'المقاولات', screens: [{ key: 'ct_projects', name: 'المشاريع والتكاليف' }] },
   { key: 'finance', name: 'الديون', screens: [{ key: 'debts', name: 'الديون (الآجل)' }] },
   { key: 'services', name: 'الحجوزات والخدمات', screens: [{ key: 'svc_bookings', name: 'الحجوزات' }, { key: 'svc_clients', name: 'العملاء / المرضى' }, { key: 'svc_services', name: 'الخدمات والأسعار' }] },
-  { key: 'settings', name: 'الإعدادات', screens: [{ key: 'hardware', name: 'الأجهزة والطابعات' }, { key: 'owner_settings', name: 'إعدادات النشاط' }, { key: 'public_profile', name: 'ملف النشاط العام' }] },
+  { key: 'settings', name: 'الإعدادات', screens: [{ key: 'hardware', name: 'الأجهزة والطابعات' }, { key: 'owner_settings', name: 'إعدادات النشاط' }, { key: 'public_profile', name: 'ملف النشاط العام' }, { key: 'pay_settings', name: 'إعدادات استقبال المدفوعات' }] },
 ];
 export const ALL_SCREENS: string[] = MODULES.flatMap((m) => m.screens.map((s) => s.key));
 const pick = (...mods: string[]) => MODULES.filter((m) => mods.includes(m.key)).flatMap((m) => m.screens.map((s) => s.key));
@@ -19,7 +19,7 @@ const DEFAULTS: Record<Role, string[]> = {
   super_admin: [],
   cfo: ALL_SCREENS.filter((x) => x !== 'rs_driver'),
   accountant: [...pick('reports', 'finance'), 'ct_projects', 'hr_attendance', 'hr_payroll', 'stock', 'hardware'],
-  branch_manager: ALL_SCREENS.filter((x) => x !== 'rs_driver' && x !== 'owner_settings' && x !== 'public_profile'),
+  branch_manager: ALL_SCREENS.filter((x) => x !== 'rs_driver' && x !== 'owner_settings' && x !== 'public_profile' && x !== 'pay_settings'),
   cashier: ['pos', 'invoices', 'rs_orders', 'svc_bookings', 'svc_clients', 'hardware'],
   driver: ['rs_driver'],
   storekeeper: ['stock', 'stocktake', 'barcode_print', 'products', 'hardware'],
@@ -29,7 +29,7 @@ export const defaultScreens = (role: Role): string[] => DEFAULTS[role].slice();
 export const allowedScreens = (role: Role, screens: string[] | null | undefined): string[] => (screens ? screens.filter((s) => ALL_SCREENS.includes(s)) : defaultScreens(role));
 export const hasScreen = (role: Role, screens: string[] | null | undefined, s: string): boolean => allowedScreens(role, screens).includes(s);
 /** شاشات المطعم تظهر بس لو نوع الشركة مطعم */
-export const RESTAURANT_SCREENS: string[] = ['rs_orders', 'rs_menu', 'rs_tables', 'rs_delivery', 'rs_driver'];
+export const RESTAURANT_SCREENS: string[] = ['rs_orders', 'rs_menu', 'rs_tables', 'rs_delivery', 'rs_driver', 'pay_settings'];
 export const CONTRACTING_SCREENS: string[] = ['ct_projects'];
 /** شاشات الحجوزات تظهر للمستشفيات/العيادات والسياحة والخدمات */
 export const SERVICE_SCREENS: string[] = ['svc_bookings', 'svc_clients', 'svc_services'];

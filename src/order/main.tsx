@@ -25,13 +25,14 @@ interface Menu { tenant: { id: string; name: string; currency: string; delivery_
 const nm = (l: Lang, x: { name: string; name_en: string | null }) => (l === 'en' && x.name_en) || x.name;
 
 function Track({ track, tx, onBack }: { track: string; tx: (k: string) => string; onBack: () => void }) {
-  const l = useLang(); const [o, setO] = useState<any>(null); const [bad, setBad] = useState(false);
-  useEffect(() => { let on = true; const f = async () => { const { data, error } = await db().rpc('rs_track', { p_track: track }); if (!on) return; if (error || !data) setBad(true); else setO(data); }; f(); const i = setInterval(f, 5000); return () => { on = false; clearInterval(i); }; }, [track]);
+  const l = useLang(); const [o, setO] = useState<any>(null); const [bad, setBad] = useState(false); const [ps, setPs] = useState<any>(null);
+  useEffect(() => { let on = true; const f = async () => { const { data, error } = await db().rpc('rs_track', { p_track: track }); if (!on) return; if (error || !data) setBad(true); else setO(data); const p = await db().rpc('rs_pay_status', { p_track: track }); if (on) setPs(p.data); }; f(); const i = setInterval(f, 5000); return () => { on = false; clearInterval(i); }; }, [track]);
   if (bad) return <div className="msg">{tx('notfound')}</div>; if (!o) return <p>{tx('loading')}</p>;
   const kind = o.kind as OrderKind; const st = o.status as OrderStatus; const flow = statusFlow(kind); const cust = validLatLng({ lat: o.lat, lng: o.lng }) ? { lat: o.lat, lng: o.lng } : null; const d = o.driver && validLatLng(o.driver) ? o.driver : null;
   const eta = d && cust ? etaMinutes(distanceM(d, cust)) : null;
   const pins: Pin[] = [...(cust ? [{ id: 'c', ...cust, label: '📍', color: '#f2a33a' }] : []), ...(d ? [{ id: 'd', lat: d.lat, lng: d.lng, label: '🛵 ' + (d.name || ''), color: '#1b8a57' }] : [])];
-  return (<div className="track"><h3>{tx('order')}{o.order_no}</h3>
+  const PS: Record<string, [string, string]> = { unpaid: ['لم يتم الدفع بعد (الدفع عند الاستلام أو لم تكتمل عملية الدفع)', 'Not paid yet'], pending_verification: ['إيصال التحويل قيد المراجعة من المطعم', 'Transfer receipt is being verified'], paid: ['تم الدفع ✓', 'Paid ✓'], failed: ['تعذّر تأكيد الدفع. كلّم المطعم.', 'Payment could not be confirmed. Contact the restaurant.'] };
+  return (<div className="track"><h3>{tx('order')}{o.order_no}</h3>{ps?.payment_method && <div className="msg">{PS[ps.payment_status]?.[l === 'ar' ? 0 : 1]}</div>}
     <div className="steps">{flow.map((s, i) => <div key={s} className={'step' + (flow.indexOf(st) >= i && st !== 'cancelled' ? ' on' : '')}><i>{i + 1}</i><span>{tx(s)}</span></div>)}</div>
     <div className="bar"><div style={{ width: progressPct(kind, st) + '%' }} /></div>
     <h3 className={'now ' + st}>{tx(st)}</h3>
@@ -48,6 +49,8 @@ export function CustomerApp({ code, table, onExit, startedMs }: { code: string |
   const [kind, setKind] = useState<OrderKind>(table ? 'dine_in' : 'delivery'); const [name, setName] = useState(LS.get('nv-name') || ''); const [phone, setPhone] = useState(LS.get('nv-phone') || ''); const [addr, setAddr] = useState(''); const [notes, setNotes] = useState(''); const [pt, setPt] = useState<{ lat: number; lng: number } | null>(null);
   const [mode, setMode] = useState<'guest' | 'login'>(LS.get('nv-cust') ? 'login' : 'guest'); const [pin, setPin] = useState(''); const [cust, setCust] = useState<string>(LS.get('nv-cust') || ''); const [err, setErr] = useState(''); const [busy, setBusy] = useState(false); const [my, setMy] = useState<any[]>([]);
   useEffect(() => { if (!code) return setMenu(null); db().rpc('rs_public_menu', { p_code: code, p_table: table }).then(({ data, error }) => setMenu(error ? null : (data as Menu | null))); }, []);
+  const [pm, setPm] = useState<any>(null); const [payChoice, setPayChoice] = useState('cod'); const [file, setFile] = useState<File | null>(null);
+  useEffect(() => { if (menu?.tenant?.id) db().rpc('get_store_public_payment_methods', { p_store_id: menu.tenant.id }).then(({ data }) => setPm(data)); }, [menu?.tenant?.id]);
   useEffect(() => { if (view === 'orders' && cust) db().rpc('rs_my_orders', { p_customer: cust }).then(({ data }) => setMy((data as any[]) || [])); }, [view, cust]);
   if (menu === undefined) return <div className="o-wrap"><p>{tx('loading')}</p></div>;
   if (!menu) return <div className="o-wrap"><div className="msg">{tx('notfound')}</div></div>;
@@ -61,9 +64,13 @@ export function CustomerApp({ code, table, onExit, startedMs }: { code: string |
       const ph = kind === 'dine_in' ? normPhone(phone) : normPhone(phone); if (kind !== 'dine_in' && !ph) throw new Error('e_phone_required');
       let ct = cust;
       if (mode === 'login') { if (!ph) throw new Error('e_phone_required'); const { data, error } = await db().rpc('rs_customer_auth', { p_code: code, p_phone: ph, p_pin: pin, p_name: name }); if (error) throw new Error('e_' + error.message); ct = (data as any).token; setCust(ct); LS.set('nv-cust', ct); if ((data as any).name && !name) setName((data as any).name); }
+      let receiptUrl = ''; if (payChoice === 'manual') { if (!file) throw new Error(l === 'ar' ? 'ارفع صورة إيصال التحويل الأول' : 'Upload the transfer receipt first'); const ext = file.type === 'image/png' ? 'png' : file.type === 'image/webp' ? 'webp' : 'jpg'; const path = `${crypto.randomUUID()}.${ext}`; const up = await db().storage.from('receipts').upload(path, file, { contentType: file.type, upsert: false }); if (up.error) throw new Error(l === 'ar' ? 'تعذّر رفع الإيصال. جرّب صورة أصغر (حد أقصى 5MB).' : 'Could not upload the receipt (max 5MB).'); receiptUrl = db().storage.from('receipts').getPublicUrl(path).data.publicUrl; }
       const { data, error } = await db().rpc('rs_place_order', { p_code: code, p_table: kind === 'dine_in' ? table : null, p_kind: kind, p_name: name || null, p_phone: ph, p_address: kind === 'delivery' ? addr || null : null, p_lat: kind === 'delivery' && pt ? pt.lat : null, p_lng: kind === 'delivery' && pt ? pt.lng : null, p_notes: notes || null, p_items: lines.map((x) => ({ id: x.itemId, qty: x.qty })), p_customer: ct || null });
       if (error) throw new Error('e_' + error.message);
-      const r = data as any; LS.set('nv-track', r.track); LS.set('nv-name', name); if (ph) LS.set('nv-phone', ph); setTrack(r.track); setCart({}); setView('track');
+      const r = data as any;
+      if (payChoice === 'manual') { const pr = await db().rpc('rs_set_payment', { p_track: r.track, p_method: 'manual_transfer', p_receipt_url: receiptUrl }); if (pr.error) throw new Error(pr.error.message); }
+      if (payChoice === 'kashier' || payChoice === 'paymob') { LS.set('nv-track', r.track); const { data: ck, error: ce } = await db().functions.invoke('create-store-checkout', { body: { track: r.track, gateway: payChoice, return_url: location.origin + location.pathname } }); if (ce || !(ck as any)?.url) throw new Error(l === 'ar' ? 'تعذّر فتح بوابة الدفع. اتابع طلبك أو ادفع كاش.' : 'Could not open the payment gateway.'); window.location.href = (ck as any).url; return; }
+      LS.set('nv-track', r.track); LS.set('nv-name', name); if (ph) LS.set('nv-phone', ph); setTrack(r.track); setCart({}); setView('track');
     } catch (e: any) { const k = String(e.message); setErr(S[k] ? tx(k) : k); } finally { setBusy(false); }
   };
   const shown = menu.items.filter((i) => !cat || i.category_id === cat);
@@ -81,6 +88,16 @@ export function CustomerApp({ code, table, onExit, startedMs }: { code: string |
       <textarea rows={2} placeholder={tx('notes')} value={notes} onChange={(e) => setNotes(e.target.value)} />
       <div className="row"><button className={mode === 'guest' ? 'on' : ''} onClick={() => setMode('guest')}>{tx('guest')}</button><button className={mode === 'login' ? 'on' : ''} onClick={() => setMode('login')}>{tx('login')}</button></div>
       {mode === 'login' && <input dir="ltr" inputMode="numeric" type="password" placeholder={tx('pin')} value={pin} onChange={(e) => setPin(e.target.value)} />}
+      {pm?.is_prepaid_enabled && kind !== 'dine_in' && <div className="card"><b>{l === 'ar' ? 'طريقة الدفع' : 'Payment method'}</b>
+        <label><input type="radio" name="pay" checked={payChoice === 'cod'} onChange={() => setPayChoice('cod')} /> {l === 'ar' ? 'الدفع عند الاستلام' : 'Pay on delivery / pickup'}</label>
+        {(pm.kashier || pm.paymob) && <label><input type="radio" name="pay" checked={payChoice === 'kashier' || payChoice === 'paymob'} onChange={() => setPayChoice(pm.kashier ? 'kashier' : 'paymob')} /> {l === 'ar' ? 'الدفع الإلكتروني الفوري (بطاقة بنكية / محفظة إلكترونية)' : 'Pay online now (card / e-wallet)'}</label>}
+        {(pm.instapay_address || pm.mobile_wallet_number) && <label><input type="radio" name="pay" checked={payChoice === 'manual'} onChange={() => setPayChoice('manual')} /> {l === 'ar' ? 'تحويل إنستا باي / محفظة إلكترونية (إيصال تحويل)' : 'InstaPay / wallet transfer (receipt)'}</label>}
+        {payChoice === 'manual' && <div className="card" style={{ background: 'var(--soft)' }}>
+          {pm.instapay_address && <div className="row"><span>InstaPay: <b dir="ltr">{pm.instapay_address}</b></span><button type="button" onClick={() => navigator.clipboard?.writeText(pm.instapay_address)}>{l === 'ar' ? 'نسخ' : 'Copy'}</button></div>}
+          {pm.mobile_wallet_number && <div className="row"><span>{l === 'ar' ? 'المحفظة' : 'Wallet'}: <b dir="ltr">{pm.mobile_wallet_number}</b></span><button type="button" onClick={() => navigator.clipboard?.writeText(pm.mobile_wallet_number)}>{l === 'ar' ? 'نسخ' : 'Copy'}</button></div>}
+          <small>{l === 'ar' ? `حوّل ${fmt(tot.total, cur)} ثم ارفع صورة الإيصال (إجباري):` : `Transfer ${fmt(tot.total, cur)} then upload the receipt (required):`}</small>
+          <input type="file" accept="image/jpeg,image/png,image/webp" onChange={(e) => setFile(e.target.files?.[0] || null)} /></div>}
+        {(payChoice === 'kashier' || payChoice === 'paymob') && pm.kashier && pm.paymob && <div className="row"><button type="button" className={payChoice === 'kashier' ? 'on' : ''} onClick={() => setPayChoice('kashier')}>Kashier</button><button type="button" className={payChoice === 'paymob' ? 'on' : ''} onClick={() => setPayChoice('paymob')}>Paymob</button></div>}</div>}
       <div className="row">{tot.deliveryFee > 0 && <span>{tx('deliveryFee')}: {fmt(tot.deliveryFee, cur)}</span>}<b style={{ marginInlineStart: 'auto', fontSize: 20 }}>{tx('total')}: {fmt(tot.total, cur)}</b></div>{err && <div className="msg">{err}</div>}
       <div className="row"><button onClick={() => setView('menu')}>{tx('back')}</button><button className="pay" disabled={busy || !lines.length} onClick={place}>{busy ? '…' : tx('place')}</button></div></div>}
     {view === 'track' && track && <Track track={track} tx={tx} onBack={() => setView('menu')} />}
