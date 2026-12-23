@@ -125,3 +125,6 @@ em{font-style:normal;font-size:12px;padding:2px 8px;border-radius:99px;backgroun
 /* معرض أعمال: صور كبيرة وعناوين ضخمة */
 .sf-showcase .sf-hero{min-height:200px;background:linear-gradient(160deg,#0f172a,var(--ac))}.sf-showcase .sf-id h2{font-size:26px}.sf-showcase .sf-gal{grid-template-columns:repeat(2,1fr)}.sf-showcase .sf-gal img:first-child{grid-column:span 2;aspect-ratio:16/9}
 .sf-resto .sf-hero{min-height:200px}.sf-resto .sf-cta{width:100%;font-size:17px;padding:14px}
+
+.linkbtn{border:0;background:none;color:var(--petrol);text-decoration:underline;font-weight:700;padding:2px;align-self:center}.linkbtn:hover{background:none}
+.hint-bad{color:var(--bad);font-size:12px;margin-top:-4px}.hint-ok{color:var(--ok);font-size:12px;margin-top:-4px}

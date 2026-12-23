@@ -927,3 +927,23 @@ create or replace function pub_catalog(p_id uuid, p_limit int default 30, p_offs
       and exists (select 1 from public_profiles p join tenants t on t.id = p.tenant_id where p.tenant_id = p_id and p.listed and p.show_catalog and t.is_active and t.sub_status <> 'expired')
     order by pr.category nulls last, pr.name limit least(greatest(p_limit, 1), 60) offset greatest(p_offset, 0)) r $$;
 grant execute on function pub_catalog(uuid,int,int) to anon, authenticated;
+
+
+-- patch-20: اسم مستخدم فريد + فحص التكرار
+create unique index if not exists ux_profiles_username on profiles (lower(username)) where username is not null;
+create or replace function nv_username_check(p_username text) returns text language plpgsql stable security definer set search_path=public as $$
+declare u text := lower(btrim(coalesce(p_username,'')));
+begin
+  if auth.uid() is null then raise exception 'forbidden'; end if;
+  if u !~ '^[a-z0-9._-]{3,30}$' then return 'invalid'; end if;
+  if exists (select 1 from profiles where lower(username) = u and user_id <> auth.uid()) then return 'taken'; end if;
+  return 'ok';
+end $$;
+create or replace function nv_set_username(p_username text) returns text language plpgsql security definer set search_path=public as $$
+declare u text := lower(btrim(coalesce(p_username,''))); r text;
+begin
+  r := nv_username_check(u); if r <> 'ok' then return r; end if;
+  update profiles set username = u where user_id = auth.uid(); return 'ok';
+exception when unique_violation then return 'taken';
+end $$;
+revoke all on function nv_username_check(text), nv_set_username(text) from public; grant execute on function nv_username_check(text), nv_set_username(text) to authenticated;

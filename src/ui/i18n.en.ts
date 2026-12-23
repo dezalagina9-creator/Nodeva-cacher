@@ -1,5 +1,9 @@
 /** ترجمات إضافية (عربي ← إنجليزي) لكل شاشات البرنامج. بتتدمج مع القاموس الأساسي في i18n.ts */
 export const EN_MORE: Record<string, string> = {
+  'نسيت كلمة السر؟': 'Forgot password?', 'نسيت كلمة السر': 'Forgot password', 'اكتب الإيميل المسجّل وهنبعتلك كود': 'Enter your registered email and we will send you a code', 'اكتب الكود اللي وصلك وحدد كلمة سر جديدة': 'Enter the code we sent and choose a new password',
+  'البريد الإلكتروني': 'Email', 'الكود (من الإيميل)': 'Code (from email)', 'كلمة السر الجديدة (6 على الأقل)': 'New password (min 6)', 'أعد كتابة كلمة السر': 'Re-enter password', 'حفظ ودخول': 'Save and sign in', 'ابعت الكود تاني': 'Resend code', 'رجوع لتسجيل الدخول': 'Back to sign in',
+  'كلمتين السر مش متطابقين': 'Passwords do not match', 'اسم المستخدم أو البريد الإلكتروني': 'Username or email', 'اكتب إيميل صحيح': 'Enter a valid email', 'الكود غلط أو انتهت صلاحيته': 'The code is wrong or expired', 'مفيش حساب بالإيميل ده': 'No account with this email', 'استنى شوية قبل ما تطلب كود تاني': 'Please wait a moment before requesting another code', 'تعذّر إرسال الكود. جرّب تاني.': 'Could not send the code. Try again.',
+  'بيانات الدخول غلط. لو أول مرة، ادخل بجوجل وحدد كلمة سر من «حسابي».': 'Wrong credentials. If this is your first time, sign in with Google and set a password from My account.',
   'متجري': 'My store', 'آجل': 'On credit', 'عميل جديد': 'New customer', 'حفظ المتجر': 'Save store', 'المعاينة': 'Preview', 'شكل المتجر': 'Store design', 'اللون': 'Color',
   'احجز الآن': 'Book now', 'احجز': 'Book', 'اطلب عرض سعر': 'Request a quote', 'اطلب على واتساب': 'Order on WhatsApp', 'اتصل بنا': 'Call us', 'إرسال الطلب': 'Send request', 'عرض المزيد': 'Show more',
   'تأكيد': 'Confirm', 'رفض': 'Reject', 'طلب جديد من الدليل': 'New request from directory', 'حد الآجل': 'Credit limit', 'ضيفها كلها': 'Add them all',

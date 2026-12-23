@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { fmt, subBanner, subscriptionAmount } from '../core';
 import { db } from './cloud';
-import { setMyPassword, hasOfflinePassword, type Ctx } from './session';
+import { setMyPassword, hasOfflinePassword, rememberUsername, type Ctx } from './session';
 import { useEffect } from 'react';
 const D = (s: string | null) => (s ? new Date(s).toLocaleDateString('ar-EG') : '—');
 /** حسابي: حالة الاشتراك والدفع بالتحويل البنكي + حذف الحساب (مطلوب من أبل) */
@@ -15,6 +15,7 @@ export default function Account({ ctx, onDeleted, onRefresh }: { ctx: Ctx; onDel
   const send = async () => { setMsg(''); const { error } = await db().rpc('nv_request_payment', { p_months: months, p_reference: ref, p_note: note || null }); if (error) return setMsg(error.message === 'reference_required' ? 'اكتب رقم عملية التحويل' : error.message); setRef(''); setNote(''); setMsg('اتبعت طلبك. هيتفعّل الاشتراك بعد مراجعة التحويل.'); onRefresh(); };
   const del = async () => { const { error } = await db().rpc('nv_delete_account'); if (error) return setMsg(error.message === 'forbidden' ? 'حساب مدير المنصة مينفعش يتحذف من هنا' : error.message); await db().auth.signOut(); onDeleted(); };
   return (<div className="pos">
+    <UsernameCard ctx={ctx} />
     <div className="card"><h3>الدخول بالإيميل وكلمة السر</h3><p>حدد كلمة سر عشان تقدر تدخل بإيميلك <b dir="ltr">{ctx.email}</b> من غير جوجل، وبدون إنترنت (للمحلات اللي مفيهاش نت). لازم تحددها وإنت أونلاين مرة واحدة.</p>
       <div className="row"><input type="password" autoComplete="new-password" placeholder="كلمة سر جديدة (6 على الأقل)" value={pw} onChange={(e) => setPw(e.target.value)} /><button className="pay" disabled={pw.length < 6 || !navigator.onLine} onClick={savePw}>حفظ كلمة السر</button>{hasOfflinePassword(ctx.email) && <span className="chip ready">مفعّل على الجهاز ده</span>}</div>{pmsg && <div className="msg">{pmsg}</div>}</div>
     {sub && <div className="card"><h3>الاشتراك</h3>
@@ -32,4 +33,18 @@ export default function Account({ ctx, onDeleted, onRefresh }: { ctx: Ctx; onDel
     {isOwner && wa && <div className="card"><h3>تغيير نوع النشاط</h3><p>تغيير النشاط بيمسح كل البيانات القديمة، وبيتم عن طريق الدعم.</p><a href={waLink(`عايز أغيّر نوع النشاط لـ ${ctx.tenantCode || ''}`)} target="_blank" rel="noreferrer">اطلب التغيير على واتساب</a></div>}
     <div className="card"><h3>حذف الحساب</h3><p>حذف حسابك نهائي. لو انت صاحب العمل الوحيد، الشركة هتتوقف.</p>
       {!confirm ? <button className="danger" onClick={() => setConfirm(true)}>حذف حسابي</button> : <div className="row"><b>متأكد؟</b><button className="danger" onClick={del}>أيوه، احذف</button><button onClick={() => setConfirm(false)}>لأ</button></div>}</div></div>);
+}
+
+type UState = 'idle' | 'checking' | 'ok' | 'taken' | 'invalid' | 'saved';
+/** اسم المستخدم: بيتفحص وإنت بتكتب. لو مكرر أو غير صالح بيظهر تحت الخانة بالأحمر */
+function UsernameCard({ ctx }: { ctx: Ctx }) {
+  const [cur, setCur] = useState(''); const [v, setV] = useState(''); const [st, setSt] = useState<UState>('idle');
+  useEffect(() => { db().from('profiles').select('username').eq('user_id', ctx.profile.user_id).maybeSingle().then(({ data }) => { const u = (data as any)?.username || ''; if (u && !/[@]/.test(u) && /^[a-z0-9._-]{3,30}$/.test(u)) { setCur(u); setV(u); } }); }, []);
+  useEffect(() => { const x = v.trim().toLowerCase(); if (!x || x === cur) { setSt('idle'); return; } setSt('checking'); const id = setTimeout(async () => { const { data, error } = await db().rpc('nv_username_check', { p_username: x }); setSt(error ? 'invalid' : (data as UState)); }, 400); return () => clearTimeout(id); }, [v]);
+  const save = async () => { const { data } = await db().rpc('nv_set_username', { p_username: v.trim().toLowerCase() }); if (data === 'ok') { setCur(v.trim().toLowerCase()); rememberUsername(ctx.email, v); setSt('saved'); } else setSt((data as UState) || 'invalid'); };
+  return (<div className="card"><h3>اسم المستخدم</h3><p>تقدر تدخل باسم المستخدم بدل الإيميل (مع كلمة السر). الإيميل: <b dir="ltr">{ctx.email}</b></p>
+    <input dir="ltr" autoCapitalize="none" autoCorrect="off" placeholder="اسم المستخدم (حروف إنجليزي وأرقام، 3 على الأقل)" value={v} onChange={(e) => setV(e.target.value.replace(/\s/g, ''))} style={st === 'taken' || st === 'invalid' ? { borderColor: 'var(--bad)' } : undefined} />
+    {(st === 'taken' || st === 'invalid') && <div className="hint-bad">{st === 'taken' ? 'الاسم مكرر أو غير نشط أو غير مفعّل، اكتب اسم جديد' : 'الاسم لازم يكون 3 إلى 30 حرف إنجليزي أو رقم أو . _ -'}</div>}
+    {st === 'ok' && <div className="hint-ok">الاسم متاح</div>}{st === 'saved' && <div className="hint-ok">اتحفظ اسم المستخدم</div>}
+    <button className="pay" disabled={st !== 'ok' || !navigator.onLine} onClick={save}>حفظ اسم المستخدم</button></div>);
 }
