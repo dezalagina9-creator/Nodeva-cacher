@@ -288,3 +288,11 @@ test('إعدادات المتجر: تنظيف المدخلات الخطرة', ()
   assert.equal(C.normalizeStore(null, ['pharmacy']).template, 'pharma');
   assert.equal(C.normalizeStore({ template: 'market' }, ['clinic']).sections.services, false);
 });
+
+test('المديولات الاختيارية: تخفي الشاشات المقفولة وتسيب الأساسيات', () => {
+  const all = ['pos', 'products', 'stock', 'stocktake', 'pur_orders', 'hr_employees', 'debts'];
+  assert.deepEqual(C.screensForBusiness(all, 'retail', undefined, ['inventory']), ['pos', 'products', 'stock', 'stocktake']);
+  assert.equal(C.screensForBusiness(all, 'retail', undefined, null).length, all.length);
+  assert.deepEqual(C.screensForBusiness(all, 'retail', undefined, []), ['pos', 'products']);
+  assert.ok(!C.recommendedModules(['clinic']).includes('inventory')); assert.ok(C.recommendedModules(['grocery']).includes('purchasing')); assert.ok(C.recommendedModules(['hospital']).includes('hr')); assert.ok(!C.recommendedModules(['barber']).includes('hr'));
+});

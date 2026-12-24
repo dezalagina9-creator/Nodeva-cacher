@@ -1,5 +1,6 @@
 import { useSyncExternalStore } from 'react';
 import { EN_MORE } from './i18n.en';
+import { EN_NEW } from './i18n.en2';
 export type Lang = 'ar' | 'en';
 const K = 'nodeva-lang';
 let lang: Lang = (() => { try { const v = localStorage.getItem(K); if (v === 'ar' || v === 'en') return v; } catch { /* ignore */ } return 'ar'; })();
@@ -25,6 +26,7 @@ const EN: Record<string, string> = {
   'صالة': 'Dine-in', 'توصيل': 'Delivery', 'استلام': 'Pickup', 'طاولة': 'Table',
 };
 Object.keys(EN_MORE).forEach((k) => { if (!(k in EN)) EN[k] = EN_MORE[k]; });
+Object.keys(EN_NEW).forEach((k) => { if (!(k in EN)) EN[k] = EN_NEW[k]; });
 export const tr = (ar: string, l: Lang = lang): string => (l === 'en' ? EN[ar] ?? ar : ar);
 const AR = /[\u0600-\u06FF]/; const NOPART = new Set(['من', 'إلى', 'لا', 'لأ', 'نعم', 'اه', 'ايوه', 'أنا', 'الكل', 'عربي', 'خلص', 'فتح', 'متاح', 'مظبوط']);
 let partRe: RegExp | null = null;

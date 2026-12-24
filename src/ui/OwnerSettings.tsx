@@ -3,15 +3,19 @@ import { fmt } from '../core';
 import { db } from './cloud';
 import type { Ctx } from './session';
 import Team from './Team';
-type Sec = 'prices' | 'salaries' | 'discounts' | 'team' | 'branches';
+import ModulePicker from './ModulePicker';
+import { OPTIONAL_MODULES } from '../core';
+import { useT } from './i18n';
+type Sec = 'prices' | 'salaries' | 'discounts' | 'team' | 'branches' | 'modules';
 const num = (v: string) => { const n = Number(String(v).replace(/[٠-٩]/g, (d) => String('٠١٢٣٤٥٦٧٨٩'.indexOf(d))).replace('٫', '.')); return Number.isFinite(n) ? n : NaN; };
 /** صفحة إعدادات النشاط للحساب الرئيسي: نسب الأسعار والرواتب، تخفيضات المنيو، الموظفين والصلاحيات، توزيع الموظفين على الفروع */
 export default function OwnerSettings({ ctx }: { ctx: Ctx }) {
+  const tt = useT();
   const rest = ctx.businessType === 'restaurant'; const multi = ctx.branches.length > 1;
   const [sec, setSec] = useState<Sec>('prices'); const [msg, setMsg] = useState('');
-  const tabs: [Sec, string][] = [['prices', 'الأسعار'], ['salaries', 'الرواتب'], ...(rest ? [['discounts', 'التخفيضات'] as [Sec, string]] : []), ['team', 'الموظفين والصلاحيات'], ...(multi ? [['branches', 'توزيع الموظفين على الفروع'] as [Sec, string]] : [])];
-  return (<div className="pos"><h3>إعدادات النشاط</h3><div className="row">{tabs.map(([k, n]) => <button key={k} className={sec === k ? 'on' : ''} onClick={() => { setSec(k); setMsg(''); }}>{n}</button>)}</div>{msg && <div className="msg" onClick={() => setMsg('')}>{msg}</div>}
-    {sec === 'prices' && <Prices ctx={ctx} rest={rest} say={setMsg} />}{sec === 'salaries' && <Salaries ctx={ctx} say={setMsg} />}{sec === 'discounts' && <Discounts ctx={ctx} say={setMsg} />}
+  const tabs: [Sec, string][] = [['prices', 'الأسعار'], ['salaries', 'الرواتب'], ...(rest ? [['discounts', 'التخفيضات'] as [Sec, string]] : []), ['modules', 'المديولات'], ['team', 'الموظفين والصلاحيات'], ...(multi ? [['branches', 'توزيع الموظفين على الفروع'] as [Sec, string]] : [])];
+  return (<div className="pos"><h3>إعدادات النشاط</h3><div className="row">{tabs.map(([k, n]) => <button key={k} className={sec === k ? 'on' : ''} onClick={() => { setSec(k); setMsg(''); }}>{tt(n)}</button>)}</div>{msg && <div className="msg" onClick={() => setMsg('')}>{msg}</div>}
+    {sec === 'modules' && <ModulesCard ctx={ctx} say={setMsg} />}{sec === 'prices' && <Prices ctx={ctx} rest={rest} say={setMsg} />}{sec === 'salaries' && <Salaries ctx={ctx} say={setMsg} />}{sec === 'discounts' && <Discounts ctx={ctx} say={setMsg} />}
     {sec === 'team' && <Team tenantId={ctx.profile.tenant_id!} biz={ctx.businessType} engines={ctx.engines} hasBranches={multi} branches={ctx.branches} isSuper={false} />}{sec === 'branches' && <BranchSplit ctx={ctx} say={setMsg} />}</div>);
 }
 function Picker<T extends { id: string; name: string }>({ rows, sel, setSel, extra }: { rows: T[]; sel: Set<string>; setSel: (s: Set<string>) => void; extra?: (r: T) => string }) {
@@ -64,4 +68,10 @@ function BranchSplit({ ctx, say }: { ctx: Ctx; say: (m: string) => void }) {
   const moveAll = async (b: string) => { const ids = rows.filter((r) => !q || r.name.includes(q)).map((r) => r.id); if (!ids.length) return; const { error } = await db().from('employees').update({ branch_id: b }).in('id', ids); if (error) return say(error.message); say(`اتنقل ${ids.length} موظف`); load(); };
   return (<div className="card"><h4>توزيع الموظفين على الفروع</h4><div className="row"><input placeholder="بحث بالاسم" value={q} onChange={(e) => setQ(e.target.value)} /><select defaultValue="" onChange={(e) => e.target.value && moveAll(e.target.value)}><option value="">نقل كل الظاهرين إلى فرع…</option>{ctx.branches.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}</select></div>
     <table><thead><tr><th>الموظف</th><th>الفرع</th></tr></thead><tbody>{rows.filter((r) => !q || r.name.includes(q)).slice(0, 200).map((r) => <tr key={r.id}><td>{r.name}</td><td><select value={r.branch_id || ''} onChange={(e) => move(r.id, e.target.value)}><option value="">— بدون —</option>{ctx.branches.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}</select></td></tr>)}</tbody></table></div>);
+}
+
+function ModulesCard({ ctx, say }: { ctx: Ctx; say: (m: string) => void }) {
+  const t = useT(); const [sel, setSel] = useState<string[]>(ctx.modules ?? OPTIONAL_MODULES.map((m) => m.key)); const [busy, setBusy] = useState(false);
+  const save = async () => { setBusy(true); const { error } = await db().rpc('nv_set_modules', { p_modules: sel }); setBusy(false); if (error) return say(error.message); say(t('اتحفظت المديولات. هيتحدّث التطبيق.')); setTimeout(() => window.location.reload(), 900); };
+  return (<div className="card"><h4>{t('إيه اللي نظامك محتاجه؟')}</h4><small>{t('شغّل أو أوقف أي مديول. البيانات مش بتتمسح، بس الشاشات بتختفي أو تظهر.')}</small><ModulePicker value={sel} onChange={setSel} /><button className="pay" disabled={busy} onClick={save}>{t('حفظ')}</button></div>);
 }

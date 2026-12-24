@@ -160,3 +160,13 @@ export const normalizeStore = (raw: unknown, keys: string[]): StoreConfig => {
   if (r.sections && typeof r.sections === 'object') SECTIONS.forEach((s) => { if (typeof r.sections[s] === 'boolean') sections[s] = r.sections[s]; });
   return { template, accent, layout: r.layout === 'list' || r.layout === 'grid' ? r.layout : (TEMPLATES.find((t) => t.key === template)!.layout), cta: (['whatsapp', 'call', 'book', 'quote', 'order'] as CtaKind[]).includes(r.cta) ? r.cta : d.cta, sections, tagline: txt(r.tagline, 90), announcement: txt(r.announcement, 140), gallery: (Array.isArray(r.gallery) ? r.gallery : []).filter(isHttps).slice(0, 8), badges: (Array.isArray(r.badges) ? r.badges : d.badges).map((b: unknown) => txt(b, 30)).filter(Boolean).slice(0, 4) };
 };
+
+/** المديولات المقترحة لأنشطة المالك (يقدر يغيّرها): الصغير مش محتاج موظفين، والمخزني محتاج مخازن ومشتريات */
+export const recommendedModules = (keys: string[]): string[] => {
+  const ps = (keys.length ? keys : ['general_shop']).map(profileFor); const out = new Set<string>(['reports']);
+  const goods = ps.some((p) => ['boutique', 'market', 'pharma', 'catalog', 'resto'].includes(p.template));
+  if (goods) { out.add('inventory'); out.add('purchasing'); }
+  if (ps.some((p) => p.needs.credit)) out.add('finance');
+  if (keys.some((k) => ['hospital', 'hotel', 'mall', 'school', 'contracting', 'supermarket', 'wholesale', 'event_hall'].includes(k))) out.add('hr');
+  return [...out];
+};
