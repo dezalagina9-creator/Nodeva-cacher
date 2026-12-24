@@ -93,5 +93,20 @@ export const EN_NEW: Record<string, string> = {
   "ناقص": "Short",
   "الفعلي": "Actual",
   "طباعة": "Print",
-  "الزيادة": "Over"
+  "الزيادة": "Over",
+  "اتضاف القالب. عدّل الأسعار والأسماء زي ما تحب.": "Template added. Edit prices and names as you like.",
+  "ابنِ طلبك (برجر، بيتزا، ساندويتش…)": "Build-your-own (burger, pizza, sandwich…)",
+  "العميل بيركّب طلبه خطوة خطوة والسعر بيتحسب لحظياً. حدد الخطوات والإضافات وأسعارها.": "Customers compose their order step by step and the price updates live. Define the steps, options and prices.",
+  "قالب برجر": "Burger template",
+  "قالب بيتزا": "Pizza template",
+  "اسم الصنف المركّب": "Composed item name",
+  "السعر الأساسي": "Base price",
+  "حذف؟": "Delete?",
+  "اسم خطوة جديدة (مثال: الصوصات)": "New step name (e.g. Sauces)",
+  "إضافة خطوة": "Add step",
+  "أقل": "Min",
+  "أكتر": "Max",
+  "حتى": "up to",
+  "إضافة (مثال: أفوكادو)": "Add option (e.g. Avocado)",
+  "صورة": "Photo"
 };

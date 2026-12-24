@@ -13,3 +13,14 @@
 .now.cancelled{color:var(--bad)}.now.delivered{color:var(--ok)}
 
 .sale{display:inline-block;background:#d93025;color:#fff;border-radius:6px;padding:1px 7px;font-size:12px;font-weight:700}
+
+.bld-list{display:flex;flex-wrap:wrap;gap:8px;margin:8px 0}.bld-list h4{width:100%;margin:0}
+.bld-card{display:flex;flex-direction:column;align-items:flex-start;gap:2px;padding:10px 14px;border-radius:14px;background:var(--soft,#eef5f6);border:1px solid #cfe0e3;min-width:140px}
+.bld-card img{width:100%;max-height:90px;object-fit:cover;border-radius:10px}
+.bld{display:flex;flex-direction:column;gap:10px;padding-bottom:84px}
+.bld-stack{display:flex;flex-wrap:wrap;gap:6px;min-height:44px;padding:8px;border-radius:14px;background:var(--soft,#eef5f6)}
+.bld-chip{display:inline-flex;align-items:center;gap:4px;padding:3px 10px;border-radius:99px;background:#fff;border:1px solid #cfe0e3;font-size:13px}.bld-chip img{width:20px;height:20px;border-radius:50%;object-fit:cover}
+.bld-badge{font-style:normal;margin-inline-start:6px;background:#d33;color:#fff;border-radius:99px;padding:0 6px;font-size:11px}
+.bld-opts{display:grid;grid-template-columns:repeat(auto-fill,minmax(104px,1fr));gap:8px}
+.bld-opt{display:flex;flex-direction:column;align-items:center;gap:3px;padding:8px;border-radius:14px;border:1.5px solid #dbe6e8;text-align:center}
+.bld-opt.on{border-color:#d33;background:#fff4f2}.bld-opt img,.bld-ph{width:56px;height:56px;border-radius:50%;object-fit:cover;background:#e3eef0;display:flex;align-items:center;justify-content:center}

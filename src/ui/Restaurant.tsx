@@ -1,3 +1,4 @@
+import BuilderAdmin from './BuilderAdmin';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { fmt, toMinor, nextStatus, canCancel, distanceM, etaMinutes, validLatLng, menuUrl, guestCode, statusFlow, type OrderKind, type OrderStatus } from '../core';
 import { db } from './cloud';
@@ -67,7 +68,7 @@ function Menu({ ctx }: { ctx: Ctx }) {
       <div className="row"><input style={{ flex: 1 }} placeholder="وصف قصير (اختياري)" value={ds} onChange={(e) => setDs(e.target.value)} /><input dir="ltr" style={{ flex: 1 }} placeholder="رابط صورة (اختياري)" value={img} onChange={(e) => setImg(e.target.value)} /></div>
       <button className="pay" disabled={!n.trim() || !(Number(pr) >= 0) || pr === ''} onClick={async () => { ok(await db().from('menu_items').insert({ tenant_id: ctx.profile.tenant_id, category_id: cat || null, name: n.trim(), name_en: ne.trim() || null, description: ds.trim() || null, image_url: img.trim() || null, price: toMinor(pr), sort: items.length })); setN(''); setNe(''); setPr(''); setDs(''); setImg(''); }}>إضافة للمنيو</button>{msg && <div className="msg">{msg}</div>}</div>
     <table><thead><tr><th>الصنف</th><th>القسم</th><th>السعر</th><th>متاح</th><th /></tr></thead><tbody>{items.map((i) => <tr key={i.id}><td>{i.name}{i.name_en && <small> / {i.name_en}</small>}</td><td>{cats.find((c) => c.id === i.category_id)?.name || '—'}</td><td>{fmt(i.price, ctx.currency)}</td><td><input type="checkbox" checked={i.is_available} onChange={async (e) => ok(await db().from('menu_items').update({ is_available: e.target.checked }).eq('id', i.id))} /></td><td><button className="danger" onClick={async () => confirmDel(i.name) && ok(await db().from('menu_items').delete().eq('id', i.id))}>حذف</button></td></tr>)}</tbody></table>
-    {!items.length && <div className="card">المنيو فاضي. ضيف أقسام وأصناف وتظهر للعملاء فوراً.</div>}</div>);
+    {!items.length && <div className="card">المنيو فاضي. ضيف أقسام وأصناف وتظهر للعملاء فوراً.</div>}<BuilderAdmin ctx={ctx} /></div>);
 }
 const confirmDel = (n: string) => window.confirm('حذف ' + n + '؟');
 function Tables({ ctx }: { ctx: Ctx }) {

@@ -41,7 +41,7 @@ export default function StoreFront({ d, cfg, prods, svcs, more, busy, onMore, on
       case 'products': return d.show_catalog && d.category !== 'restaurant' ? (<section key={s} className="sf-sec"><h4>{SECTION_LABEL.products}</h4>
         <input className="sf-search" placeholder={cfg.template === 'pharma' ? 'ابحث عن دواء أو منتج' : 'ابحث بالاسم'} value={q} onChange={(e) => setQ(e.target.value)} />
         {cats.length > 1 && <div className="sf-cats"><button type="button" className={!cat ? 'on' : ''} onClick={() => setCat('')}>الكل</button>{cats.map((c) => <button key={c} type="button" className={cat === c ? 'on' : ''} onClick={() => setCat(c)}>{c}</button>)}</div>}
-        <div className={cfg.layout === 'grid' ? 'sf-grid' : 'sf-list'}>{shown.map(Prod)}</div>
+        {cfg.layout === 'showroom' ? <Showroom list={shown} wa={wa} name={d.name} preview={!!preview} /> : <div className={cfg.layout === 'grid' ? 'sf-grid' : 'sf-list'}>{shown.map(Prod)}</div>}
         {!shown.length && <small>{busy ? 'جاري التحميل…' : 'مفيش منتجات معروضة لسه.'}</small>}
         {more && onMore && <button type="button" disabled={busy} onClick={onMore}>{busy ? '…' : 'عرض المزيد'}</button>}</section>) : null;
       case 'services': return svcs.length || preview ? (<section key={s} className="sf-sec"><h4>{SECTION_LABEL.services}</h4><div className="sf-list">{svcs.map((v) => (<div key={v.id} className="sf-sv"><span className="sf-nm"><b>{v.name}</b>{v.duration_min > 0 && v.duration_min < 1440 && <small>{v.duration_min} دقيقة</small>}</span><span className="sf-pp"><em>{price(v.price)}</em>{!preview && (cfg.cta === 'book' || cfg.template === 'booking') && <button type="button" onClick={() => setBook(v)}>احجز</button>}</span></div>))}{!svcs.length && <small>الخدمات اللي هتضيفها من شاشة الخدمات هتظهر هنا.</small>}</div></section>) : null;
@@ -78,4 +78,20 @@ function BookSheet({ d, svcs, first, onClose, wa }: { d: StoreData; svcs: SSvc[]
       <label>الميعاد المناسب<input type="datetime-local" value={f.at} onChange={(e) => setF({ ...f, at: e.target.value })} /></label><textarea placeholder="ملاحظات (اختياري)" maxLength={300} value={f.note} onChange={(e) => setF({ ...f, note: e.target.value })} />
       {msg && <div className="msg">{msg}</div>}<small>ده طلب بس، الحجز بيتأكد بعد ما النشاط يرد عليك.</small><div className="row"><button type="button" className="pay" disabled={busy} onClick={send}>{busy ? '…' : 'إرسال الطلب'}</button><button type="button" onClick={onClose}>إلغاء</button></div></>}
   </div></div>);
+}
+
+/** معرض العرض: سهمين يقلّبوا بين المنتجات على المسرح الكبير، شريط مصغّرات، وحقيبة تتبعت طلب واتساب */
+function Showroom({ list, wa, name, preview }: { list: SProd[]; wa: string; name: string; preview: boolean }) {
+  const [i, setI] = useState(0); const [bag, setBag] = useState<Record<string, number>>({}); const n = list.length; const cur = list[Math.min(i, Math.max(0, n - 1))];
+  const items = list.filter((p) => bag[p.id] > 0); const total = items.reduce((a, p) => a + p.price * bag[p.id], 0);
+  if (!cur) return null; const img = safeImg(cur.image_url); const go = (d: number) => setI((x) => (x + d + n) % n);
+  const text = `السلام عليكم، عايز أطلب من ${name}:\n${items.map((p) => `- ${p.name} × ${bag[p.id]}`).join('\n')}\nالإجمالي: ${fmt(total)}`;
+  return (<div className="sf-show"><div className="sf-stage" onKeyDown={(e) => { if (e.key === 'ArrowRight') go(-1); if (e.key === 'ArrowLeft') go(1); }} tabIndex={0}>
+    <button type="button" className="sf-arr" aria-label="السابق" onClick={() => go(1)}>›</button>
+    {img ? <img src={img} alt={cur.name} /> : <span className="sf-ph big">{cur.name.slice(0, 1)}</span>}
+    <button type="button" className="sf-arr" aria-label="التالي" onClick={() => go(-1)}>‹</button></div>
+    <div className="sf-info"><b>{cur.name}</b><span><em>{fmt(cur.price)}</em><small> / {cur.unit}</small></span>
+      {!preview && <button type="button" className="sf-cta" onClick={() => setBag({ ...bag, [cur.id]: (bag[cur.id] || 0) + 1 })}>أضف للحقيبة{bag[cur.id] ? ` (${bag[cur.id]})` : ''}</button>}</div>
+    <div className="sf-thumbs">{list.map((p, k) => { const t = safeImg(p.image_url); return <button type="button" key={p.id} className={k === i ? 'on' : ''} onClick={() => setI(k)} aria-label={p.name}>{t ? <img src={t} alt="" loading="lazy" /> : p.name.slice(0, 1)}</button>; })}</div>
+    {items.length > 0 && wa && <div className="sf-bar"><b>{items.reduce((a, p) => a + bag[p.id], 0)} · {fmt(total)}</b><a className="sf-cta" href={`https://wa.me/${wa}?text=${encodeURIComponent(text)}`} target="_blank" rel="noreferrer">اطلب الحقيبة على واتساب</a></div>}</div>);
 }

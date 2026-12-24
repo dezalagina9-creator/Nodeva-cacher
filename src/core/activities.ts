@@ -25,7 +25,7 @@ export const ACTIVITIES: Activity[] = [
   { key: 'medical_supplies', ar: 'مستلزمات طبية', en: 'Medical supplies', group: 'health', biz: 'retail' },
   { key: 'industrial', ar: 'توريدات صناعية وهندسية وقطع غيار ماكينات', en: 'Industrial supplies', group: 'supplies', biz: 'retail' },
   { key: 'plumbing', ar: 'أدوات صحية وسباكة', en: 'Plumbing supplies', group: 'supplies', biz: 'retail' },
-  { key: 'lighting', ar: 'أدوات كهربائية وإنارة', en: 'Electrical & lighting', group: 'supplies', biz: 'retail' },
+  { key: 'lighting', ar: 'محل أدوات كهرباء (أسلاك، مفاتيح، فيش، لمبات، قواطع)', en: 'Electrical supplies (wires, switches, sockets, bulbs, breakers)', group: 'supplies', biz: 'retail' },
   { key: 'building_mat', ar: 'مواد بناء (أسمنت، حديد، طوب، جبس)', en: 'Building materials', group: 'supplies', biz: 'retail' },
   { key: 'ceramics', ar: 'سيراميك وبورسلين ورخام وجرانيت', en: 'Tiles & marble', group: 'supplies', biz: 'retail' },
   { key: 'wood', ar: 'أخشاب ومستلزمات نجارة ومطابخ', en: 'Wood & carpentry supplies', group: 'supplies', biz: 'retail' },
@@ -64,7 +64,7 @@ export const ACTIVITIES: Activity[] = [
   { key: 'tutoring', ar: 'سنتر دروس وتقوية', en: 'Tutoring center', group: 'education', biz: 'service' },
   { key: 'academy', ar: 'أكاديمية تدريب وكورسات ولغات', en: 'Training academy', group: 'education', biz: 'service' },
   { key: 'hospital', ar: 'مستشفى', en: 'Hospital', group: 'medical', biz: 'health' }, { key: 'clinic', ar: 'عيادة / مركز طبي', en: 'Clinic / medical center', group: 'medical', biz: 'health' }, { key: 'lab', ar: 'معمل تحاليل / أشعة', en: 'Lab / radiology', group: 'medical', biz: 'health' }, { key: 'dental', ar: 'عيادة أسنان', en: 'Dental clinic', group: 'medical', biz: 'health' },
-  { key: 'travel_agency', ar: 'شركة سياحة وسفر', en: 'Travel agency', group: 'tourism', biz: 'tourism' }, { key: 'hotel', ar: 'فندق / منتجع', en: 'Hotel / resort', group: 'tourism', biz: 'tourism' }, { key: 'tour_guide', ar: 'رحلات ومرشدين', en: 'Tours & guides', group: 'tourism', biz: 'tourism' },
+  { key: 'travel_agency', ar: 'شركة سياحة وسفر', en: 'Travel agency', group: 'tourism', biz: 'tourism' }, { key: 'hotel', ar: 'فندق / منتجع / شقق فندقية', en: 'Hotel / resort', group: 'tourism', biz: 'tourism' }, { key: 'tour_guide', ar: 'رحلات ومرشدين', en: 'Tours & guides', group: 'tourism', biz: 'tourism' },
   { key: 'salon', ar: 'صالون / سبا / جيم', en: 'Salon / spa / gym', group: 'services', biz: 'service' }, { key: 'edu_center', ar: 'سنتر تعليمي / حضانة', en: 'Education center', group: 'services', biz: 'service' }, { key: 'car_service', ar: 'ورشة / غسيل سيارات', en: 'Car service', group: 'services', biz: 'service' }, { key: 'other_service', ar: 'خدمة أخرى', en: 'Other service', group: 'services', biz: 'service' },
 ];
 const PRIORITY: BizType[] = ['restaurant', 'contracting', 'health', 'tourism', 'service', 'mall', 'pharmacy', 'supermarket', 'retail', 'other'];
