@@ -12,7 +12,7 @@ export const MODULES: ModuleDef[] = [
   { key: 'contracting', name: 'المقاولات', screens: [{ key: 'ct_projects', name: 'المشاريع والتكاليف' }] },
   { key: 'finance', name: 'الديون', screens: [{ key: 'debts', name: 'الديون (الآجل)' }] },
   { key: 'services', name: 'الحجوزات والخدمات', screens: [{ key: 'svc_bookings', name: 'الحجوزات' }, { key: 'svc_clients', name: 'العملاء / المرضى' }, { key: 'svc_services', name: 'الخدمات والأسعار' }] },
-  { key: 'settings', name: 'الإعدادات', screens: [{ key: 'hardware', name: 'الأجهزة والطابعات' }, { key: 'owner_settings', name: 'إعدادات النشاط' }, { key: 'public_profile', name: 'ملف النشاط العام' }, { key: 'store_designer', name: 'متجري' }, { key: 'pay_settings', name: 'إعدادات استقبال المدفوعات' }] },
+  { key: 'settings', name: 'الإعدادات', screens: [{ key: 'hardware', name: 'الأجهزة والطابعات' }, { key: 'devices', name: 'ربط الأجهزة' }, { key: 'owner_settings', name: 'إعدادات النشاط' }, { key: 'public_profile', name: 'ملف النشاط العام' }, { key: 'store_designer', name: 'متجري' }, { key: 'pay_settings', name: 'إعدادات استقبال المدفوعات' }] },
 ];
 export const ALL_SCREENS: string[] = MODULES.flatMap((m) => m.screens.map((s) => s.key));
 const pick = (...mods: string[]) => MODULES.filter((m) => mods.includes(m.key)).flatMap((m) => m.screens.map((s) => s.key));
@@ -45,7 +45,7 @@ export const OPTIONAL_MODULES: OptModule[] = [
   { key: 'reports', ar: 'التقارير', en: 'Reports', descAr: 'مبيعات ومرتجعات ومخزون وورديات', descEn: 'Sales, returns, stock and shifts' },
   { key: 'hr', ar: 'الموظفين والحضور', en: 'HR & attendance', descAr: 'موظفين وبصمة وحضور ورواتب (مش لازم للنشاط الصغير)', descEn: 'Employees, fingerprint, attendance and payroll' },
 ];
-const ALWAYS_ON = new Set(['products', 'parties', 'pos', 'invoices', 'hardware']);
+const ALWAYS_ON = new Set(['products', 'parties', 'pos', 'invoices', 'hardware', 'devices']);
 const MODULE_OF: Record<string, string> = Object.fromEntries(MODULES.flatMap((m) => m.screens.map((s) => [s.key, m.key])));
 export const moduleEnabled = (screen: string, modules: string[] | null | undefined): boolean => { if (!modules || ALWAYS_ON.has(screen)) return true; const m = MODULE_OF[screen]; return !m || !OPTIONAL_MODULES.some((o) => o.key === m) || modules.includes(m); };
 export const screensForBusiness = (list: string[], businessType: string | null | undefined, engines?: string[], modules?: string[] | null): string[] => list.filter((x) => {

@@ -163,3 +163,5 @@ body.has-nav{padding-bottom:calc(76px + env(safe-area-inset-bottom,0px))}
 .dgrp h4{margin:14px 0 8px}.dcards{display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:10px}.dcards.big{grid-template-columns:repeat(2,1fr)}
 .dcard{display:flex;flex-direction:column;justify-content:flex-end;gap:8px;min-height:84px;padding:12px;border:0;border-radius:14px;color:#fff;text-align:start}.dcards.big .dcard{min-height:110px}.dcard b{font-size:15px;line-height:1.35}
 .rad{flex-wrap:wrap}
+
+.toast{position:fixed;inset-inline:12px;top:calc(12px + env(safe-area-inset-top,0px));z-index:80;background:var(--petrol);color:#fff;border-radius:12px;padding:14px 16px;font-weight:700;box-shadow:0 8px 24px #0b394460}.toast small{opacity:.7;font-weight:400}
