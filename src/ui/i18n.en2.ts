@@ -108,5 +108,10 @@ export const EN_NEW: Record<string, string> = {
   "أكتر": "Max",
   "حتى": "up to",
   "إضافة (مثال: أفوكادو)": "Add option (e.g. Avocado)",
-  "صورة": "Photo"
+  "صورة": "Photo",
+  "التنقل": "Navigation",
+  "القائمة": "Menu",
+  "محيط البحث عن المحلات": "Shop search radius",
+  "بيتطبق على البحث في دليل المحلات حواليك.": "Applied to the nearby shops directory search.",
+  "كم": "km"
 };

@@ -136,3 +136,30 @@ em{font-style:normal;font-size:12px;padding:2px 8px;border-radius:99px;backgroun
 .sf-arr{position:absolute;top:50%;translate:0 -50%;width:40px;height:40px;border-radius:50%;border:0;background:#fffc;font-size:26px;line-height:1;z-index:2}.sf-arr:first-child{inset-inline-start:8px}.sf-arr:nth-child(3){inset-inline-end:8px}
 .sf-info{display:flex;align-items:center;gap:10px;flex-wrap:wrap}.sf-info>span{margin-inline-start:auto}
 .sf-thumbs{display:flex;gap:8px;overflow-x:auto;padding-bottom:4px}.sf-thumbs button{flex:0 0 56px;height:56px;border-radius:12px;border:2px solid transparent;padding:0;background:#eee;overflow:hidden}.sf-thumbs button.on{border-color:var(--ac)}.sf-thumbs img{width:100%;height:100%;object-fit:cover}
+
+/* ===== الهيكل: شريط سفلي + قائمة جانبية (ألوان ثابتة بدون تدرجات) ===== */
+body.has-nav{padding-bottom:calc(76px + env(safe-area-inset-bottom,0px))}
+.bnav{position:fixed;inset-inline:0;bottom:0;z-index:40;display:flex;align-items:flex-end;justify-content:space-around;background:#fff;border-top:1px solid var(--line);padding:6px 6px calc(6px + env(safe-area-inset-bottom,0px))}
+.bnav button{background:none;border:0;display:flex;flex-direction:column;align-items:center;gap:2px;flex:1;min-width:0;color:var(--ink2);font-size:11px;padding:4px 2px}
+.bnav button span:last-child{max-width:100%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.bnav .on{color:var(--petrol);font-weight:700}
+.bnav .nav-c{margin-top:-22px}.bnav .nav-c .av{width:54px;height:54px;font-size:22px;border:4px solid #fff;box-shadow:0 2px 8px #0b394440}
+.bnav .nav-c.on .av{background:var(--amber);color:var(--amber-ink)}
+.av{display:inline-flex;align-items:center;justify-content:center;width:40px;height:40px;border-radius:50%;background:var(--petrol);color:#fff;font-weight:700}.av.lg{width:46px;height:46px;font-size:20px;background:#fff;color:var(--petrol)}
+.drw-bg{position:fixed;inset:0;background:#0b394466;z-index:49}
+.drw{position:fixed;inset-block:0;inset-inline-start:0;width:min(86vw,330px);background:#fff;z-index:50;display:flex;flex-direction:column;transform:translateX(-105%);transition:transform .22s ease;visibility:hidden}
+[dir=rtl] .drw{transform:translateX(105%)}
+.drw.open{transform:none;visibility:visible}
+.drw-h{display:flex;gap:10px;align-items:center;padding:calc(14px + env(safe-area-inset-top,0px)) 14px 14px;background:var(--petrol);color:#fff}.drw-h small{display:block;color:#cfe3e6}.drw-x{margin-inline-start:auto;background:none;border:0;color:#fff;font-size:26px}
+.drw-b{flex:1;overflow-y:auto;padding:6px 8px}.drw-b h5{margin:14px 8px 4px;color:var(--ink2);font-size:12px;font-weight:600}
+.drw-i{display:flex;gap:12px;align-items:center;width:100%;text-align:start;background:none;border:0;border-radius:10px;padding:11px 10px;color:var(--ink)}.drw-i.on{background:var(--soft);color:var(--petrol);font-weight:700}
+.drw-f{display:flex;gap:8px;padding:10px 12px calc(10px + env(safe-area-inset-bottom,0px));border-top:1px solid var(--line)}
+@media (prefers-reduced-motion:reduce){.drw{transition:none}}
+
+/* ===== دليل الزائر ===== */
+.dsearch{position:relative}.dsearch input{width:100%;padding:13px 14px;font-size:16px;border-radius:12px}
+.dres{position:absolute;inset-inline:0;top:100%;z-index:5;background:#fff;border:1px solid var(--line);border-radius:12px;margin-top:4px;max-height:50vh;overflow:auto;box-shadow:0 8px 24px #0b394430}
+.dres button{display:flex;justify-content:space-between;align-items:center;gap:8px;width:100%;text-align:start;background:none;border:0;border-bottom:1px solid var(--line);padding:12px 14px;border-radius:0}.dres small{color:var(--ink2)}.dres .all{color:var(--petrol);font-weight:700}
+.dgrp h4{margin:14px 0 8px}.dcards{display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:10px}.dcards.big{grid-template-columns:repeat(2,1fr)}
+.dcard{display:flex;flex-direction:column;justify-content:flex-end;gap:8px;min-height:84px;padding:12px;border:0;border-radius:14px;color:#fff;text-align:start}.dcards.big .dcard{min-height:110px}.dcard b{font-size:15px;line-height:1.35}
+.rad{flex-wrap:wrap}

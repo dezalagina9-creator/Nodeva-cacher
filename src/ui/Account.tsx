@@ -1,3 +1,4 @@
+import { useT } from './i18n';
 import { useState } from 'react';
 import { fmt, subBanner, subscriptionAmount } from '../core';
 import { db } from './cloud';
@@ -16,6 +17,7 @@ export default function Account({ ctx, onDeleted, onRefresh }: { ctx: Ctx; onDel
   const del = async () => { const { error } = await db().rpc('nv_delete_account'); if (error) return setMsg(error.message === 'forbidden' ? 'حساب مدير المنصة مينفعش يتحذف من هنا' : error.message); await db().auth.signOut(); onDeleted(); };
   return (<div className="pos">
     <UsernameCard ctx={ctx} />
+    <RadiusCard />
     <div className="card"><h3>الدخول بالإيميل وكلمة السر</h3><p>حدد كلمة سر عشان تقدر تدخل بإيميلك <b dir="ltr">{ctx.email}</b> من غير جوجل، وبدون إنترنت (للمحلات اللي مفيهاش نت). لازم تحددها وإنت أونلاين مرة واحدة.</p>
       <div className="row"><input type="password" autoComplete="new-password" placeholder="كلمة سر جديدة (6 على الأقل)" value={pw} onChange={(e) => setPw(e.target.value)} /><button className="pay" disabled={pw.length < 6 || !navigator.onLine} onClick={savePw}>حفظ كلمة السر</button>{hasOfflinePassword(ctx.email) && <span className="chip ready">مفعّل على الجهاز ده</span>}</div>{pmsg && <div className="msg">{pmsg}</div>}</div>
     {sub && <div className="card"><h3>الاشتراك</h3>
@@ -47,4 +49,10 @@ function UsernameCard({ ctx }: { ctx: Ctx }) {
     {(st === 'taken' || st === 'invalid') && <div className="hint-bad">{st === 'taken' ? 'الاسم مكرر أو غير نشط أو غير مفعّل، اكتب اسم جديد' : 'الاسم لازم يكون 3 إلى 30 حرف إنجليزي أو رقم أو . _ -'}</div>}
     {st === 'ok' && <div className="hint-ok">الاسم متاح</div>}{st === 'saved' && <div className="hint-ok">اتحفظ اسم المستخدم</div>}
     <button className="pay" disabled={st !== 'ok' || !navigator.onLine} onClick={save}>حفظ اسم المستخدم</button></div>);
+}
+
+function RadiusCard() {
+  const t = useT(); const get = () => { try { return localStorage.getItem('nv_radius') || '10'; } catch { return '10'; } }; const [v, setV] = useState(get());
+  const set = (x: string) => { setV(x); try { localStorage.setItem('nv_radius', x); } catch { /* ignore */ } };
+  return (<div className="card"><b>{t('محيط البحث عن المحلات')}</b><small> {t('بيتطبق على البحث في دليل المحلات حواليك.')}</small><div className="row">{['1', '3', '5', '10', '25', 'all'].map((k) => <button key={k} type="button" className={v === k ? 'on' : ''} onClick={() => set(k)}>{k === 'all' ? t('الكل') : k + ' ' + t('كم')}</button>)}</div></div>);
 }

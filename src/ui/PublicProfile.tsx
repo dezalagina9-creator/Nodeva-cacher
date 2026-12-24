@@ -1,3 +1,4 @@
+import { getPosition, geoError } from './geo';
 import { useEffect, useState } from 'react';
 import { PUB_CATEGORIES, SHOP_SUBS, pubCategoryFor } from '../core';
 import { db } from './cloud';
@@ -10,7 +11,7 @@ export default function PublicProfile({ ctx }: { ctx: Ctx }) {
   useEffect(() => { db().from('public_profiles').select('*').eq('tenant_id', tid).maybeSingle().then(({ data }) => { const d: any = data || {}; setP({ listed: !!d.listed, category: d.category || pubCategoryFor(ctx.businessType), subcategory: d.subcategory || '', description: d.description || '', logo_url: d.logo_url || '', cover_url: d.cover_url || '', phone: d.phone || '', whatsapp: d.whatsapp || '', address: d.address || '', lat: d.lat ?? null, lng: d.lng ?? null, hours: d.hours || '', delivers: !!d.delivers, show_catalog: d.show_catalog ?? true, location_confirmed: !!d.location_confirmed }); }); }, [tid]);
   if (!p) return <div className="card">جاري التحميل…</div>;
   const set = (k: keyof P, v: any) => setP({ ...p, [k]: v });
-  const locate = () => navigator.geolocation?.getCurrentPosition((x) => setP({ ...p, lat: x.coords.latitude, lng: x.coords.longitude, location_confirmed: false }), () => setMsg('مقدرناش نعرف مكانك. اضغط على الخريطة لتحديده.'));
+  const locate = async () => { setMsg('جاري تحديد موقعك…'); try { const x = await getPosition(); setP((q) => (q ? { ...q, lat: x.lat, lng: x.lng, location_confirmed: false } : q)); setMsg(`تم تحديد الموقع (دقة حوالي ${Math.round(x.acc)} متر). راجع الدبوس على الخريطة وأكّده.`); } catch (e) { setMsg(geoError(e)); } };
   const url = (v: string) => !v || /^https:\/\//i.test(v);
   const save = async () => {
     setMsg(''); if (!url(p.logo_url) || !url(p.cover_url)) return setMsg('روابط الصور لازم تبدأ بـ https://');

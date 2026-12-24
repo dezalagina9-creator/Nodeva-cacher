@@ -296,3 +296,12 @@ test('المديولات الاختيارية: تخفي الشاشات المق�
   assert.deepEqual(C.screensForBusiness(all, 'retail', undefined, []), ['pos', 'products']);
   assert.ok(!C.recommendedModules(['clinic']).includes('inventory')); assert.ok(C.recommendedModules(['grocery']).includes('purchasing')); assert.ok(C.recommendedModules(['hospital']).includes('hr')); assert.ok(!C.recommendedModules(['barber']).includes('hr'));
 });
+
+test('searchActivities: محل موبايل يرجّع الموبايلات وصيانتها', async () => {
+  const c = await import('../.build/core.mjs'); const r = c.searchActivities('محل موبايل').map((a) => a.key);
+  assert.ok(r.includes('mobiles') && r.includes('phone_repair'));
+  assert.ok(c.searchActivities('حلاق').some((a) => a.key === 'barber'));
+  assert.ok(c.searchActivities('قطع غيار').some((a) => a.key === 'auto_parts'));
+  assert.ok(c.searchActivities('x').length === 0);
+  assert.ok(c.shopCards().some((g) => g.acts.some((a) => a.key === 'car_showroom')));
+});
