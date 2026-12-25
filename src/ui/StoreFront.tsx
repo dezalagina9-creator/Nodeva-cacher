@@ -79,7 +79,7 @@ function BookSheet({ d, cfg, form, svcs, first, onClose, wa }: { d: StoreData; c
   const sv = svcs.find((v) => v.id === f.svc); const nights = form.mode === 'stay' ? nightsBetween(x.checkin || '', x.checkout || '') : 1; const units = Math.max(1, Number(x.rooms || 1));
   const est = sv && nights > 0 ? sv.price * nights * units : 0; const dep = Math.round(est * (cfg.deposit_pct || 0) / 100);
   const send = async () => {
-    if (!d.id) return; setMsg('');
+    if (!d.id) return setMsg('ده وضع مراجعة: الإرسال متعطّل.'); setMsg('');
     for (const fl of form.fields) if (fl.req && !(x[fl.k] || '').trim()) return setMsg(`اكتب: ${fl.label}`);
     if (form.mode === 'stay' && nights < 1) return setMsg(ERR.need_date);
     setBusy(true);

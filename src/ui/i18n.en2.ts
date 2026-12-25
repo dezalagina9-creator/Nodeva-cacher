@@ -139,5 +139,7 @@ export const EN_NEW: Record<string, string> = {
   "الناقص": "Short by",
   "عدد الأصناف الناقصة": "Short items",
   "طباعة النواقص (A4)": "Print shortages (A4)",
-  "طباعة كل الفروقات": "Print all differences"
+  "طباعة كل الفروقات": "Print all differences",
+  'شغلي': 'My work',
+  'الدليل': 'Directory',
 };

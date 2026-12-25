@@ -8,7 +8,7 @@ import type { Ctx } from './session';
 export default function StoreDesigner({ ctx }: { ctx: Ctx }) {
   const tid = ctx.profile.tenant_id!; const acts = ctx.activities || []; const prof = useMemo(() => mergedProfile(acts), [acts.join(',')]);
   const [d, setD] = useState<StoreData | null>(null); const [cfg, setCfg] = useState<StoreConfig | null>(null); const [listed, setListed] = useState(false);
-  const [prods, setProds] = useState<SProd[]>([]); const [svcs, setSvcs] = useState<SSvc[]>([]); const [msg, setMsg] = useState(''); const [busy, setBusy] = useState(false); const [badgesTxt, setBadgesTxt] = useState('');
+  const [prods, setProds] = useState<SProd[]>([]); const [svcs, setSvcs] = useState<SSvc[]>([]); const [msg, setMsg] = useState(''); const [busy, setBusy] = useState(false); const [badgesTxt, setBadgesTxt] = useState(''); const [full, setFull] = useState(false);
   useEffect(() => {
     db().from('public_profiles').select('*').eq('tenant_id', tid).maybeSingle().then(({ data }) => {
       const r: any = data || {}; setListed(!!r.listed);
@@ -57,5 +57,7 @@ export default function StoreDesigner({ ctx }: { ctx: Ctx }) {
       <ul>{prof.tips.map((t) => <li key={t}>{t}</li>)}{prof.needs.expiry && <li>الأصناف بتنتهي صلاحيتها: تتبّع الصلاحية مهم.</li>}{prof.needs.booking && <li>خدمات جاهزة لنشاطك عندك في شاشة «الخدمات» (زرار «ضيفها كلها»). طلبات الحجز من الزوّار بتظهر في «الحجوزات» بحالة «طلب جديد».</li>}{prof.needs.credit && <li>البيع الآجل متاح من الكاشير، وبيتسجّل في «الديون» وبحد ائتمان لكل عميل.</li>}</ul>
       {msg && <div className="msg">{msg}</div>}<button className="pay" disabled={busy} onClick={save}>{busy ? '…' : 'حفظ المتجر'}</button></div>
     <div className="card"><h3>المعاينة</h3><StoreFront d={d} cfg={prev} prods={prods} svcs={svcs} preview /></div>
+    <div className="card"><h3>مراجعة المتجر كامل</h3><p>افتح متجرك بنفس الشكل الكامل اللي الزائر هيشوفه (المنتجات والخدمات والأزرار والخريطة) وراجعه قبل ما تنشره.</p><button type="button" className="pay" onClick={() => setFull(true)}>افتح متجري زي الزائر</button></div>
+    {full && <div className="review" role="dialog" aria-modal="true"><div className="review-bar"><button type="button" onClick={() => setFull(false)}>رجوع للتعديل</button><small>وضع مراجعة: الحجز والطلب متعطّلين هنا</small></div><div className="review-body"><StoreFront d={{ ...d, id: undefined }} cfg={prev} prods={prods} svcs={svcs} pos={null} /></div></div>}
   </div>);
 }
