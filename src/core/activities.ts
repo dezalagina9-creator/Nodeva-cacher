@@ -69,7 +69,7 @@ export const ACTIVITIES: Activity[] = [
   { key: 'car_showroom', ar: 'معرض سيارات', en: 'Car showroom', group: 'showrooms', biz: 'retail' },
   { key: 'motorcycles', ar: 'معرض موتوسيكلات وتوكتوك', en: 'Motorcycle showroom', group: 'showrooms', biz: 'retail' },
   { key: 'kitchen_showroom', ar: 'معرض مطابخ ودريسنج', en: 'Kitchen showroom', group: 'showrooms', biz: 'retail' },
-  { key: 'furniture_showroom', ar: 'معرض أثاث وأنتريهات وغرف نوم', en: 'Furniture showroom', group: 'showrooms', biz: 'retail' },
+  { key: 'furniture_showroom', ar: 'معرض موبيليا وأثاث وأنتريهات وغرف نوم', en: 'Furniture showroom', group: 'showrooms', biz: 'retail' },
   { key: 'phone_repair', ar: 'صيانة موبايلات وأجهزة', en: 'Phone & device repair', group: 'workshops', biz: 'service' },
 ];
 const PRIORITY: BizType[] = ['restaurant', 'contracting', 'health', 'tourism', 'service', 'mall', 'pharmacy', 'supermarket', 'retail', 'other'];
@@ -94,6 +94,7 @@ const norm = (x: string): string => x.toLowerCase().replace(/[\u064B-\u0652\u064
 /** كلمات بديلة يكتبها الناس (عامية/مرادفات) لكل نشاط */
 const SYN: Record<string, string> = {
   mobiles: 'موبايل موبايلات تليفون تليفونات جوال هاتف فون ايفون سامسونج mobile phone', phone_repair: 'صيانه موبايل تصليح موبايل سمكره موبايل شاشه موبايل', clothes: 'هدوم ملابس لبس بنطلون قميص فستان تيشيرت clothes', shoes: 'جزم حذيه احذيه كوتشي شبشب صندل shoes',
+  furniture_showroom: 'موبيليا اثاث انتريه انتريهات صالون غرف نوم غرفه نوم سفره ركنه ركنات اوض معرض موبيليا furniture', furniture: 'موبيليا اثاث انتريه غرف نوم', kitchen_showroom: 'مطبخ مطابخ دريسنج المنيوم kitchen',
   auto_parts: 'قطع غيار سيارات عربيات عربيه موتوسيكل موتور اكسسوارات سيارات spare parts', barber: 'حلاق حلاقه كوافير صالون شعر قص barber', salon: 'صالون كوافير حلاقه سبا', car_showroom: 'معرض سيارات عربيات سياره مستعمل زيرو car', motorcycles: 'موتوسيكل موتوسيكلات توكتوك دراجه', lighting: 'كهرباء كهربائيه اسلاك مفاتيح فيش لمبات قواطع انارة', electronics: 'اجهزه كهربائيه تلاجه غساله بوتجاز تلفزيون شاشه', pharmacy: 'صيدليه دوا ادويه', supermarket: 'سوبر ماركت هايبر بقاله', grocery: 'بقاله بقال', furniture: 'اثاث موبيليا غرف نوم انترية', furniture_showroom: 'معرض اثاث موبيليا غرف نوم انترية', kitchen_showroom: 'مطابخ دريسنج', juice_icecream: 'ايس كريم جيلاتي عصير عصاير', bakery: 'مخبز حلويات كيك فرن عيش', butcher: 'جزار لحمه فراخ', cosmetics: 'مكياج عطور تجميل عطاره', gifts_toys: 'هدايا العاب لعب اطفال اكسسوارات', computers: 'كمبيوتر لاب توب لابتوب شبكات', books: 'مكتبه ادوات مكتبيه كراسات', hotel: 'فندق منتجع شقق فندقيه اقامه غرف', gym: 'جيم نادي رياضي سبا' };
 export interface ActHit extends Activity { score: number }
 /** بحث ذكي عن الأنشطة بالاسم أو بالكلمات البديلة (محل موبايل ← موبايلات + صيانة موبايل) */

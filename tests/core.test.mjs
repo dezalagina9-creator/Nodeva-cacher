@@ -319,3 +319,10 @@ test('نموذج الحجز بيختلف حسب النشاط + عربون + لي
   assert.equal(C.normalizeStore({ deposit_pct: 300 }, ['hotel']).deposit_pct, 0);
   assert.equal(C.normalizeStore({}, ['hotel']).deposit_pct, 0);
 });
+
+test('معرض موبيليا: بحث + ملف نشاط خاص', () => {
+  assert.ok(C.searchActivities('موبيليا').some((a) => a.key === 'furniture_showroom'));
+  assert.equal(C.profileFor('furniture_showroom').archetype, 'furnshow');
+  assert.ok(C.profileFor('kitchen_showroom').categories.includes('دريسنج روم'));
+  assert.equal(C.bookingForm(['furniture_showroom']).mode, 'showroom');
+});
