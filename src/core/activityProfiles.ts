@@ -143,14 +143,14 @@ export const mergedProfile = (keys: string[]): ActivityProfile => {
 };
 
 /** ===== إعدادات المتجر اللي صاحب النشاط بيظبطها (متخزنة jsonb في public_profiles.store) ===== */
-export interface StoreConfig { template: StoreTemplate; accent: string; layout: 'grid' | 'list' | 'showroom'; cta: CtaKind; sections: Record<SectionKey, boolean>; tagline: string; announcement: string; gallery: string[]; badges: string[] }
+export interface StoreConfig { template: StoreTemplate; accent: string; layout: 'grid' | 'list' | 'showroom'; cta: CtaKind; sections: Record<SectionKey, boolean>; tagline: string; announcement: string; gallery: string[]; badges: string[]; deposit_pct: number }
 export const SECTIONS: SectionKey[] = ['about', 'offer', 'products', 'services', 'gallery', 'hours', 'contact', 'map'];
 const isHttps = (u: unknown): u is string => typeof u === 'string' && /^https:\/\/[^\s"'<>]+$/i.test(u) && u.length <= 600;
 const txt = (v: unknown, n: number) => (typeof v === 'string' ? v.replace(/[\u0000-\u001f]/g, ' ').trim().slice(0, n) : '');
 export const templateSections = (template: StoreTemplate): Record<SectionKey, boolean> => { const t = TEMPLATES.find((x) => x.key === template)!; return Object.fromEntries(SECTIONS.map((s) => [s, t.sections.includes(s) && s !== 'offer'])) as Record<SectionKey, boolean>; };
 export const defaultStore = (keys: string[]): StoreConfig => {
   const p = mergedProfile(keys); const t = TEMPLATES.find((x) => x.key === p.template)!;
-  return { template: p.template, accent: p.accent, layout: t.layout, cta: p.cta, sections: templateSections(p.template), tagline: '', announcement: '', gallery: [], badges: p.badges.slice(0, 3) };
+  return { template: p.template, accent: p.accent, layout: t.layout, cta: p.cta, sections: templateSections(p.template), tagline: '', announcement: '', gallery: [], badges: p.badges.slice(0, 3), deposit_pct: 0 };
 };
 /** تنظيف أي JSON جاي من قاعدة البيانات قبل الرسم (الزائر بيرسم كلام المالك: لازم يتفلتر) */
 export const normalizeStore = (raw: unknown, keys: string[]): StoreConfig => {
@@ -159,7 +159,7 @@ export const normalizeStore = (raw: unknown, keys: string[]): StoreConfig => {
   const accent = typeof r.accent === 'string' && /^#[0-9a-fA-F]{6}$/.test(r.accent) ? r.accent : d.accent;
   const sections = template === d.template ? { ...d.sections } : templateSections(template);
   if (r.sections && typeof r.sections === 'object') SECTIONS.forEach((s) => { if (typeof r.sections[s] === 'boolean') sections[s] = r.sections[s]; });
-  return { template, accent, layout: r.layout === 'list' || r.layout === 'grid' || r.layout === 'showroom' ? r.layout : (TEMPLATES.find((t) => t.key === template)!.layout), cta: (['whatsapp', 'call', 'book', 'quote', 'order'] as CtaKind[]).includes(r.cta) ? r.cta : d.cta, sections, tagline: txt(r.tagline, 90), announcement: txt(r.announcement, 140), gallery: (Array.isArray(r.gallery) ? r.gallery : []).filter(isHttps).slice(0, 8), badges: (Array.isArray(r.badges) ? r.badges : d.badges).map((b: unknown) => txt(b, 30)).filter(Boolean).slice(0, 4) };
+  return { template, accent, layout: r.layout === 'list' || r.layout === 'grid' || r.layout === 'showroom' ? r.layout : (TEMPLATES.find((t) => t.key === template)!.layout), cta: (['whatsapp', 'call', 'book', 'quote', 'order'] as CtaKind[]).includes(r.cta) ? r.cta : d.cta, sections, tagline: txt(r.tagline, 90), announcement: txt(r.announcement, 140), gallery: (Array.isArray(r.gallery) ? r.gallery : []).filter(isHttps).slice(0, 8), badges: (Array.isArray(r.badges) ? r.badges : d.badges).map((b: unknown) => txt(b, 30)).filter(Boolean).slice(0, 4), deposit_pct: Number.isInteger(Number(r.deposit_pct)) && Number(r.deposit_pct) >= 0 && Number(r.deposit_pct) <= 100 ? Number(r.deposit_pct) : 0 };
 };
 
 /** المديولات المقترحة لأنشطة المالك (يقدر يغيّرها): الصغير مش محتاج موظفين، والمخزني محتاج مخازن ومشتريات */
@@ -171,3 +171,20 @@ export const recommendedModules = (keys: string[]): string[] => {
   if (keys.some((k) => ['hospital', 'hotel', 'mall', 'school', 'contracting', 'supermarket', 'wholesale', 'event_hall'].includes(k))) out.add('hr');
   return [...out];
 };
+
+/** نموذج الحجز بيتغيّر حسب النشاط: فندق (دخول/خروج/غرف/نزلاء)، صيانة (الجهاز والعطل)، معارض (إيه اللي يهمك والميزانية)، والباقي ميعاد بس. المفاتيح إنجليزي لأن السيرفر بيفلترها. */
+export interface BookField { k: string; label: string; type: 'text' | 'number' | 'date' | 'select' | 'area'; opts?: string[]; req?: boolean }
+export interface BookForm { mode: 'stay' | 'repair' | 'showroom' | 'visit'; title: string; svcLabel: string; sendLabel: string; fields: BookField[] }
+const STAY = ['hotel'], REPAIR = ['phone_repair', 'car_repair', 'car_service', 'metalwork', 'carpentry'], SHOW = ['car_showroom', 'motorcycles', 'kitchen_showroom', 'furniture_showroom', 'furniture', 'real_estate'];
+export const bookingForm = (keys: string[]): BookForm => {
+  if (keys.some((k) => STAY.includes(k))) return { mode: 'stay', title: 'احجز إقامتك', svcLabel: 'نوع الغرفة / الوحدة', sendLabel: 'احجز', fields: [
+    { k: 'checkin', label: 'تاريخ الوصول', type: 'date', req: true }, { k: 'checkout', label: 'تاريخ المغادرة', type: 'date', req: true },
+    { k: 'rooms', label: 'عدد الغرف', type: 'select', opts: ['1', '2', '3', '4', '5'] }, { k: 'guests', label: 'عدد النزلاء', type: 'number' }, { k: 'requests', label: 'طلبات خاصة (سرير إضافي، دور عالي…)', type: 'area' }] };
+  if (keys.some((k) => REPAIR.includes(k))) return { mode: 'repair', title: 'احجز ميعاد صيانة', svcLabel: 'نوع الخدمة', sendLabel: 'ابعت الطلب', fields: [
+    { k: 'device', label: 'الجهاز أو العربية والموديل', type: 'text', req: true }, { k: 'problem', label: 'المشكلة', type: 'area', req: true }] };
+  if (keys.some((k) => SHOW.includes(k))) return { mode: 'showroom', title: 'احجز زيارة للمعرض', svcLabel: 'الموديل / القسم', sendLabel: 'احجز الزيارة', fields: [
+    { k: 'interest', label: 'عايز تشوف إيه بالظبط؟', type: 'text' }, { k: 'budget', label: 'الميزانية التقريبية', type: 'text' }, { k: 'pay', label: 'طريقة الشراء', type: 'select', opts: ['كاش', 'تقسيط'] }] };
+  return { mode: 'visit', title: 'طلب حجز', svcLabel: 'الخدمة', sendLabel: 'إرسال الطلب', fields: [] };
+};
+/** عدد الليالي بين تاريخين (yyyy-mm-dd) أو 0 لو غير صالح */
+export const nightsBetween = (a: string, b: string): number => { const x = Date.parse(a), y = Date.parse(b); if (!isFinite(x) || !isFinite(y) || y <= x) return 0; return Math.round((y - x) / 86400000); };

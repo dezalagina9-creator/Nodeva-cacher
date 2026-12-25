@@ -1,13 +1,13 @@
-import { useMemo, useState } from 'react';
-import { TEMPLATES, CTA_LABEL, SECTION_LABEL, fmt, type StoreConfig, type SectionKey } from '../core';
+import { useEffect, useMemo, useState } from 'react';
+import { TEMPLATES, CTA_LABEL, SECTION_LABEL, fmt, bookingForm, nightsBetween, type StoreConfig, type SectionKey, type BookForm } from '../core';
 import { db } from './cloud';
 import MapView from './MapView';
-export interface StoreData { id?: string; name: string; code: string | null; description: string | null; logo_url: string | null; cover_url: string | null; phone: string | null; whatsapp: string | null; address: string | null; lat: number | null; lng: number | null; hours: string | null; delivers: boolean; show_catalog: boolean; category: string }
+export interface StoreData { id?: string; name: string; code: string | null; description: string | null; logo_url: string | null; cover_url: string | null; phone: string | null; whatsapp: string | null; address: string | null; lat: number | null; lng: number | null; hours: string | null; delivers: boolean; show_catalog: boolean; category: string; activities?: string[] }
 export interface SProd { id: string; name: string; price: number; category: string | null; unit: string; image_url?: string | null }
 export interface SSvc { id: string; name: string; price: number; duration_min: number }
 const digits = (s: string | null) => (s || '').replace(/\D/g, '');
 const safeImg = (u?: string | null) => (u && /^https:\/\//i.test(u) ? u : '');
-const ERR: Record<string, string> = { bad_name: 'اكتب اسمك (حرفين على الأقل)', bad_phone: 'رقم التليفون غير صحيح', bad_time: 'اختار ميعاد صحيح في المستقبل', too_many: 'عندك طلبات كتير النهاردة. هنتواصل معاك قريب.', busy: 'النشاط عليه طلبات كتير دلوقتي. جرّب بعد شوية أو كلّمهم تليفون.', unavailable: 'النشاط مش بيستقبل طلبات دلوقتي' };
+const ERR: Record<string, string> = { bad_name: 'اكتب اسمك (حرفين على الأقل)', bad_phone: 'رقم التليفون غير صحيح', bad_time: 'اختار ميعاد صحيح في المستقبل', too_many: 'عندك طلبات كتير النهاردة. هنتواصل معاك قريب.', busy: 'النشاط عليه طلبات كتير دلوقتي. جرّب بعد شوية أو كلّمهم تليفون.', unavailable: 'النشاط مش بيستقبل طلبات دلوقتي', need_date: 'اختار تاريخ الوصول والمغادرة' };
 const localInput = (d: Date) => new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
 interface Props { d: StoreData; cfg: StoreConfig; prods: SProd[]; svcs: SSvc[]; more?: boolean; busy?: boolean; onMore?: () => void; onOrder?: (code: string) => void; pos?: { lat: number; lng: number } | null; preview?: boolean }
 /** المتجر العام: بيتغيّر شكله حسب القالب اللي صاحب النشاط اختاره (متجري ← الإعدادات). نفس المكوّن بيتستخدم للمعاينة الحية. */
@@ -19,6 +19,8 @@ export default function StoreFront({ d, cfg, prods, svcs, more, busy, onMore, on
   const msg = (t: string) => `https://wa.me/${wa}?text=${encodeURIComponent(t)}`;
   const dir = d.lat != null && d.lng != null ? `https://www.google.com/maps/dir/?api=1${pos ? `&origin=${pos.lat},${pos.lng}` : ''}&destination=${d.lat},${d.lng}` : null;
   const quoteItems = prods.filter((p) => pickd[p.id]);
+  const form = useMemo(() => bookingForm(d.activities || []), [d.activities]);
+  const [resume, setResume] = useState(() => (d.id ? lsGet(bkKey(d.id)) : ''));
   const cta = () => {
     if (preview) return <span className="sf-cta">{CTA_LABEL[cfg.cta]}</span>;
     if (cfg.cta === 'order' && d.code && onOrder) return <button type="button" className="sf-cta" onClick={() => onOrder(d.code!)}>{CTA_LABEL.order}</button>;
@@ -60,24 +62,66 @@ export default function StoreFront({ d, cfg, prods, svcs, more, busy, onMore, on
     <div className="sf-actions">{cta()}{dir && !preview && <a className="sf-sec2" href={dir} target="_blank" rel="noreferrer">الاتجاهات</a>}</div>
     {tpl.sections.map(block)}
     {quoteItems.length > 0 && wa && <div className="sf-bar"><b>{quoteItems.length} صنف</b><a className="sf-cta" href={msg(`السلام عليكم، عايز عرض سعر على:\n${quoteItems.map((p) => '- ' + p.name + ' (' + p.unit + ')').join('\n')}`)} target="_blank" rel="noreferrer">ابعت طلب عرض السعر</a></div>}
-    {book && <BookSheet d={d} svcs={svcs} first={book === 'any' ? null : book} onClose={() => setBook(null)} wa={wa} />}
+    {book && <BookSheet d={d} cfg={cfg} form={form} svcs={svcs} first={book === 'any' ? null : book} onClose={() => setBook(null)} wa={wa} />}
+    {resume && !book && !preview && <div className="modal-bg" role="dialog" aria-modal="true"><div className="modal-card" style={{ textAlign: 'start', maxWidth: 420 }}><BookingDone d={d} track={resume} wa={wa} onClose={() => { lsDel(bkKey(d.id)); setResume(''); }} /></div></div>}
   </div>);
 }
-function BookSheet({ d, svcs, first, onClose, wa }: { d: StoreData; svcs: SSvc[]; first: SSvc | null; onClose: () => void; wa: string }) {
-  const [f, setF] = useState({ svc: first?.id || '', name: '', phone: '', at: localInput(new Date(Date.now() + 86400000)), note: '' }); const [msg, setMsg] = useState(''); const [ok, setOk] = useState(false); const [busy, setBusy] = useState(false);
+const bkKey = (id?: string) => `nv-bk-${id || ''}`;
+const lsGet = (k: string) => { try { return localStorage.getItem(k) || ''; } catch { return ''; } };
+const lsSet = (k: string, v: string) => { try { localStorage.setItem(k, v); } catch { /* بدون تخزين */ } };
+const lsDel = (k: string) => { try { localStorage.removeItem(k); } catch { /* بدون تخزين */ } };
+const today = () => localInput(new Date()).slice(0, 10);
+const addDays = (n: number) => localInput(new Date(Date.now() + n * 86400000)).slice(0, 10);
+function BookSheet({ d, cfg, form, svcs, first, onClose, wa }: { d: StoreData; cfg: StoreConfig; form: BookForm; svcs: SSvc[]; first: SSvc | null; onClose: () => void; wa: string }) {
+  const [f, setF] = useState({ svc: first?.id || (form.mode === 'stay' && svcs[0] ? svcs[0].id : ''), name: '', phone: '', at: localInput(new Date(Date.now() + 86400000)), note: '' });
+  const [x, setX] = useState<Record<string, string>>(form.mode === 'stay' ? { checkin: addDays(1), checkout: addDays(2), rooms: '1', guests: '2' } : {});
+  const [msg, setMsg] = useState(''); const [track, setTrack] = useState(''); const [busy, setBusy] = useState(false);
+  const sv = svcs.find((v) => v.id === f.svc); const nights = form.mode === 'stay' ? nightsBetween(x.checkin || '', x.checkout || '') : 1; const units = Math.max(1, Number(x.rooms || 1));
+  const est = sv && nights > 0 ? sv.price * nights * units : 0; const dep = Math.round(est * (cfg.deposit_pct || 0) / 100);
   const send = async () => {
-    if (!d.id) return; setMsg(''); setBusy(true);
-    const { error } = await db().rpc('pub_request_booking', { p_id: d.id, p_service: f.svc || null, p_name: f.name, p_phone: f.phone, p_at: new Date(f.at).toISOString(), p_note: f.note || null });
-    setBusy(false); if (error) { const k = Object.keys(ERR).find((x) => error.message.includes(x)); return setMsg(k ? ERR[k] : 'تعذّر إرسال الطلب. جرّب تاني.'); } setOk(true);
+    if (!d.id) return; setMsg('');
+    for (const fl of form.fields) if (fl.req && !(x[fl.k] || '').trim()) return setMsg(`اكتب: ${fl.label}`);
+    if (form.mode === 'stay' && nights < 1) return setMsg(ERR.need_date);
+    setBusy(true);
+    const details = Object.fromEntries(Object.entries(x).filter(([, v]) => v !== ''));
+    const { data, error } = await db().rpc('pub_request_booking2', { p_id: d.id, p_service: f.svc || null, p_name: f.name, p_phone: f.phone, p_at: new Date(f.at).toISOString(), p_note: f.note || null, p_details: details });
+    setBusy(false); if (error || !data) { const k = Object.keys(ERR).find((z) => (error?.message || '').includes(z)); return setMsg(k ? ERR[k] : 'تعذّر إرسال الطلب. جرّب تاني.'); }
+    const t = (data as any).track as string; lsSet(bkKey(d.id), t); setTrack(t);
   };
-  return (<div className="modal-bg" role="dialog" aria-modal="true"><div className="modal-card" style={{ textAlign: 'start', maxWidth: 420 }}>
-    {ok ? <><b>وصل طلبك</b><p>{d.name} هيتواصل معاك على {f.phone} لتأكيد الميعاد.</p><div className="row">{wa && <a className="btnlink" href={`https://wa.me/${wa}`} target="_blank" rel="noreferrer">كلّمهم واتساب</a>}<button type="button" className="pay" onClick={onClose}>تمام</button></div></> : <>
-      <b>طلب حجز في {d.name}</b>
-      {svcs.length > 0 && <label>الخدمة<select value={f.svc} onChange={(e) => setF({ ...f, svc: e.target.value })}><option value="">أي خدمة / استفسار</option>{svcs.map((s) => <option key={s.id} value={s.id}>{s.name}{s.price > 0 ? ` — ${fmt(s.price)}` : ''}</option>)}</select></label>}
+  const fld = (fl: BookForm['fields'][number]) => { const v = x[fl.k] || ''; const on = (e: { target: { value: string } }) => setX({ ...x, [fl.k]: e.target.value });
+    return (<label key={fl.k}>{fl.label}{fl.req ? ' *' : ''}{fl.type === 'area' ? <textarea maxLength={160} value={v} onChange={on} /> : fl.type === 'select' ? <select value={v} onChange={on}><option value="">—</option>{fl.opts!.map((o) => <option key={o}>{o}</option>)}</select> : <input type={fl.type === 'number' ? 'number' : fl.type === 'date' ? 'date' : 'text'} min={fl.type === 'date' ? (fl.k === 'checkout' ? x.checkin || today() : today()) : fl.type === 'number' ? 1 : undefined} inputMode={fl.type === 'number' ? 'numeric' : undefined} maxLength={fl.type === 'text' ? 120 : undefined} value={v} onChange={on} />}</label>); };
+  return (<div className="modal-bg" role="dialog" aria-modal="true"><div className="modal-card" style={{ textAlign: 'start', maxWidth: 420, maxHeight: '92vh', overflowY: 'auto' }}>
+    {track ? <BookingDone d={d} track={track} wa={wa} onClose={() => { lsDel(bkKey(d.id)); onClose(); }} /> : <>
+      <b>{form.title} في {d.name}</b>
+      {svcs.length > 0 && <label>{form.svcLabel}<select value={f.svc} onChange={(e) => setF({ ...f, svc: e.target.value })}>{form.mode !== 'stay' && <option value="">أي خدمة / استفسار</option>}{svcs.map((s) => <option key={s.id} value={s.id}>{s.name}{s.price > 0 ? ` — ${fmt(s.price)}${form.mode === 'stay' ? ' / ليلة' : ''}` : ''}</option>)}</select></label>}
       <input placeholder="اسمك" value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} /><input dir="ltr" inputMode="tel" placeholder="رقم التليفون" value={f.phone} onChange={(e) => setF({ ...f, phone: e.target.value })} />
-      <label>الميعاد المناسب<input type="datetime-local" value={f.at} onChange={(e) => setF({ ...f, at: e.target.value })} /></label><textarea placeholder="ملاحظات (اختياري)" maxLength={300} value={f.note} onChange={(e) => setF({ ...f, note: e.target.value })} />
-      {msg && <div className="msg">{msg}</div>}<small>ده طلب بس، الحجز بيتأكد بعد ما النشاط يرد عليك.</small><div className="row"><button type="button" className="pay" disabled={busy} onClick={send}>{busy ? '…' : 'إرسال الطلب'}</button><button type="button" onClick={onClose}>إلغاء</button></div></>}
+      {form.mode !== 'stay' && <label>الميعاد المناسب<input type="datetime-local" value={f.at} onChange={(e) => setF({ ...f, at: e.target.value })} /></label>}
+      {form.fields.map(fld)}
+      <textarea placeholder="ملاحظات (اختياري)" maxLength={300} value={f.note} onChange={(e) => setF({ ...f, note: e.target.value })} />
+      {est > 0 && <div className="card"><b>الإجمالي {fmt(est)}</b>{form.mode === 'stay' && <small> ({nights} ليلة × {units} غرفة)</small>}{dep > 0 && <div>العربون المطلوب ({cfg.deposit_pct}%): <b>{fmt(dep)}</b></div>}</div>}
+      {msg && <div className="msg">{msg}</div>}<small>الطلب بيوصل للنشاط ويتأكد منه. السعر النهائي بيحسبه السيرفر.</small><div className="row"><button type="button" className="pay" disabled={busy} onClick={send}>{busy ? '…' : form.sendLabel}</button><button type="button" onClick={onClose}>إلغاء</button></div></>}
   </div></div>);
+}
+
+/** تأكيد الحجز + دفع العربون (بوابة التاجر نفسه). بيتفتح بعد الإرسال وبعد الرجوع من البوابة، وبيتابع حالة الدفع لحد ما يتأكد. */
+function BookingDone({ d, track, wa, onClose }: { d: StoreData; track: string; wa: string; onClose: () => void }) {
+  const [st, setSt] = useState<any>(null); const [pm, setPm] = useState<any>(null); const [busy, setBusy] = useState(false); const [err, setErr] = useState(''); const [gone, setGone] = useState(false);
+  useEffect(() => { let on = true; let n = 0; const f = async () => { const r = await db().rpc('pub_booking_status', { p_track: track }); if (!on) return; if (!r.data) setGone(true); else setSt(r.data); n++; };
+    f(); const i = setInterval(() => { if (n < 40) f(); }, 4000); return () => { on = false; clearInterval(i); }; }, [track]);
+  useEffect(() => { if (d.id) db().rpc('get_store_public_payment_methods', { p_store_id: d.id }).then((r: any) => setPm(r.data)); }, [d.id]);
+  const pay = async (g: 'kashier' | 'paymob') => { setBusy(true); setErr(''); const { data, error } = await db().functions.invoke('create-store-checkout', { body: { track, gateway: g, return_url: location.origin + location.pathname } }); setBusy(false); if (error || !(data as any)?.url) return setErr('تعذّر فتح بوابة الدفع. كلّم النشاط أو جرّب بعد شوية.'); window.location.href = (data as any).url; };
+  if (gone) return (<><b>الحجز مش موجود</b><div className="row"><button type="button" onClick={onClose}>إغلاق</button></div></>);
+  if (!st) return <small>جاري التحميل…</small>;
+  const gw = pm?.kashier ? 'kashier' : pm?.paymob ? 'paymob' : null; const due = Number(st.amount_due || 0); const paid = st.pay_status === 'paid';
+  const det = st.details || {}; const rows: [string, string][] = ([['checkin', 'الوصول'], ['checkout', 'المغادرة'], ['rooms', 'الغرف'], ['guests', 'النزلاء'], ['device', 'الجهاز'], ['problem', 'المشكلة'], ['interest', 'اللي يهمك'], ['budget', 'الميزانية'], ['pay', 'طريقة الشراء'], ['requests', 'طلبات خاصة']] as [string, string][]).filter(([k]) => det[k]).map(([k, l]) => [l, String(det[k])]);
+  return (<><b>{paid ? 'تم الحجز والدفع' : 'وصل طلب الحجز'}</b><p>رقم الحجز: <b dir="ltr">{track.slice(0, 8).toUpperCase()}</b> · {st.title}</p>
+    {rows.length > 0 && <div className="card">{rows.map(([l, v]) => <div key={l}><small>{l}:</small> {v}</div>)}</div>}
+    {Number(st.total) > 0 && <p>الإجمالي {fmt(Number(st.total))}{due > 0 && <> · العربون {fmt(due)} {paid ? <em className="ok">(مدفوع)</em> : '(لسه ما اتدفعش)'}</>}</p>}
+    {!paid && due > 0 && gw && <button type="button" className="pay" disabled={busy} onClick={() => pay(gw)}>{busy ? '…' : `ادفع العربون ${fmt(due)} بالفيزا / المحفظة`}</button>}
+    {!paid && due > 0 && !gw && <small>الدفع الأونلاين مش متاح عند النشاط دلوقتي. هيتواصل معاك لتأكيد الحجز.</small>}
+    {err && <div className="msg">{err}</div>}
+    <small>{st.status === 'requested' ? `${d.name} هيراجع الطلب ويأكده معاك على التليفون. لو الحجز مش هيتأكد، العربون بيرجعلك من النشاط.` : st.status === 'booked' ? 'الحجز اتأكد.' : st.status === 'cancelled' ? 'الحجز اتلغى.' : ''}</small>
+    <div className="row">{wa && <a className="btnlink" href={`https://wa.me/${wa}?text=${encodeURIComponent('السلام عليكم، بخصوص حجز رقم ' + track.slice(0, 8).toUpperCase())}`} target="_blank" rel="noreferrer">كلّمهم واتساب</a>}<button type="button" className="pay" onClick={onClose}>تمام</button></div></>);
 }
 
 /** معرض العرض: سهمين يقلّبوا بين المنتجات على المسرح الكبير، شريط مصغّرات، وحقيبة تتبعت طلب واتساب */

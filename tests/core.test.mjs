@@ -305,3 +305,17 @@ test('searchActivities: محل موبايل يرجّع الموبايلات وص
   assert.ok(c.searchActivities('x').length === 0);
   assert.ok(c.shopCards().some((g) => g.acts.some((a) => a.key === 'car_showroom')));
 });
+
+test('نموذج الحجز بيختلف حسب النشاط + عربون + ليالي', () => {
+  assert.equal(C.bookingForm(['hotel']).mode, 'stay');
+  assert.ok(C.bookingForm(['hotel']).fields.some((f) => f.k === 'checkin' && f.req));
+  assert.equal(C.bookingForm(['phone_repair']).mode, 'repair');
+  assert.equal(C.bookingForm(['car_showroom']).mode, 'showroom');
+  assert.equal(C.bookingForm(['barber']).mode, 'visit');
+  assert.ok(C.bookingForm(['hotel']).fields.every((f) => /^[a-z_]{1,24}$/.test(f.k)));
+  assert.equal(C.nightsBetween('2026-12-30', '2027-01-02'), 3);
+  assert.equal(C.nightsBetween('2026-12-30', '2026-12-30'), 0);
+  assert.equal(C.normalizeStore({ deposit_pct: 30 }, ['hotel']).deposit_pct, 30);
+  assert.equal(C.normalizeStore({ deposit_pct: 300 }, ['hotel']).deposit_pct, 0);
+  assert.equal(C.normalizeStore({}, ['hotel']).deposit_pct, 0);
+});
