@@ -131,5 +131,13 @@ export const EN_NEW: Record<string, string> = {
   "اعرض كود الربط": "Show link code",
   "الأجهزة المربوطة": "Linked devices",
   "لا يوجد أجهزة مربوطة.": "No linked devices.",
-  "آخر ظهور": "Last seen"
+  "آخر ظهور": "Last seen",
+  "جلسة مباشرة: أي جهاز على نفس المخزن بيشوف العدّ لحظياً": "Live session: any device on this warehouse sees the count instantly",
+  "أوفلاين: العدّ على الجهاز ده بس.": "Offline: counting stays on this device only.",
+  "العدّ محفوظ على السيرفر لحد ما تعتمده.": "The count is saved on the server until you post it.",
+  "قائمة النواقص": "Shortage list",
+  "الناقص": "Short by",
+  "عدد الأصناف الناقصة": "Short items",
+  "طباعة النواقص (A4)": "Print shortages (A4)",
+  "طباعة كل الفروقات": "Print all differences"
 };

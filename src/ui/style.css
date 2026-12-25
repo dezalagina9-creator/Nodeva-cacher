@@ -165,3 +165,5 @@ body.has-nav{padding-bottom:calc(76px + env(safe-area-inset-bottom,0px))}
 .rad{flex-wrap:wrap}
 
 .toast{position:fixed;inset-inline:12px;top:calc(12px + env(safe-area-inset-top,0px));z-index:80;background:var(--petrol);color:#fff;border-radius:12px;padding:14px 16px;font-weight:700;box-shadow:0 8px 24px #0b394460}.toast small{opacity:.7;font-weight:400}
+
+.live{color:var(--ok);font-size:13px;font-weight:600}
