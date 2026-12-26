@@ -5,13 +5,13 @@ export type StoreTemplate = 'boutique' | 'market' | 'pharma' | 'catalog' | 'book
 export type SectionKey = 'about' | 'offer' | 'products' | 'services' | 'gallery' | 'hours' | 'contact' | 'map';
 export interface TemplateInfo { key: StoreTemplate; ar: string; hint: string; sections: SectionKey[]; layout: 'grid' | 'list' | 'showroom' }
 export const TEMPLATES: TemplateInfo[] = [
-  { key: 'boutique', ar: 'بوتيك (صور كبيرة)', hint: 'للملابس والأحذية والمجوهرات والهدايا: صور المنتجات هي البطل', sections: ['offer', 'products', 'gallery', 'about', 'hours', 'contact', 'map'], layout: 'showroom' },
+  { key: 'boutique', ar: 'بوتيك (صور كبيرة)', hint: 'للملابس والأحذية والمجوهرات والهدايا: صور المنتجات هي البطل', sections: ['offer', 'products', 'gallery', 'about', 'hours', 'contact', 'map'], layout: 'grid' },
   { key: 'market', ar: 'ماركت (قايمة أسعار)', hint: 'للبقالة والسوبر ماركت واللحوم والخضار: بحث وتصنيفات وأسعار واضحة', sections: ['offer', 'products', 'about', 'hours', 'contact', 'map'], layout: 'list' },
   { key: 'pharma', ar: 'صيدلية (ثقة وسرعة)', hint: 'للصيدليات والمستلزمات الطبية: توصيل سريع وطلب أدوية بالواتساب', sections: ['offer', 'products', 'about', 'hours', 'contact', 'map'], layout: 'list' },
   { key: 'catalog', ar: 'كتالوج وعروض أسعار', hint: 'لمواد البناء والتوريدات والإلكترونيات: مواصفات وطلب عرض سعر', sections: ['offer', 'products', 'about', 'gallery', 'hours', 'contact', 'map'], layout: 'list' },
   { key: 'booking', ar: 'حجوزات ومواعيد', hint: 'للعيادات والصالونات والفنادق والتعليم والسياحة: خدمات بأسعارها وطلب حجز', sections: ['offer', 'services', 'about', 'gallery', 'hours', 'contact', 'map'], layout: 'list' },
   { key: 'showcase', ar: 'معرض أعمال', hint: 'للمقاولات والورش والمكاتب والشركات: أعمال سابقة وطلب عرض سعر', sections: ['offer', 'services', 'gallery', 'about', 'hours', 'contact', 'map'], layout: 'grid' },
-  { key: 'resto', ar: 'مطعم (منيو وطلب)', hint: 'للمطاعم والكافيهات: زرار «شوف المنيو واطلب» بيفتح المنيو الكامل', sections: ['offer', 'about', 'gallery', 'hours', 'contact', 'map'], layout: 'grid' },
+  { key: 'resto', ar: 'مطعم (منيو وطلب)', hint: 'للمطاعم والكافيهات: زرار «شوف المنيو واطلب» بيفتح المنيو الكامل', sections: ['offer', 'products', 'about', 'gallery', 'hours', 'contact', 'map'], layout: 'grid' },
 ];
 export const SECTION_LABEL: Record<SectionKey, string> = { about: 'نبذة عن النشاط', offer: 'شريط العرض / الإعلان', products: 'المنتجات والأسعار', services: 'الخدمات والأسعار', gallery: 'معرض الصور', hours: 'مواعيد العمل', contact: 'أزرار التواصل', map: 'الموقع والاتجاهات' };
 export const ACCENTS: { hex: string; ar: string }[] = [
@@ -157,11 +157,11 @@ export const defaultStore = (keys: string[]): StoreConfig => {
 /** تنظيف أي JSON جاي من قاعدة البيانات قبل الرسم (الزائر بيرسم كلام المالك: لازم يتفلتر) */
 export const normalizeStore = (raw: unknown, keys: string[]): StoreConfig => {
   const d = defaultStore(keys); const r: any = raw && typeof raw === 'object' ? raw : {};
-  const template = TEMPLATES.some((t) => t.key === r.template) ? (r.template as StoreTemplate) : d.template;
+  const template: StoreTemplate = d.template; // الشكل بيتحدد أوتوماتيك من نوع النشاط، المالك مش بيختاره
   const accent = typeof r.accent === 'string' && /^#[0-9a-fA-F]{6}$/.test(r.accent) ? r.accent : d.accent;
   const sections = template === d.template ? { ...d.sections } : templateSections(template);
   if (r.sections && typeof r.sections === 'object') SECTIONS.forEach((s) => { if (typeof r.sections[s] === 'boolean') sections[s] = r.sections[s]; });
-  return { template, accent, layout: r.layout === 'list' || r.layout === 'grid' || r.layout === 'showroom' ? r.layout : (TEMPLATES.find((t) => t.key === template)!.layout), cta: (['whatsapp', 'call', 'book', 'quote', 'order'] as CtaKind[]).includes(r.cta) ? r.cta : d.cta, sections, tagline: txt(r.tagline, 90), announcement: txt(r.announcement, 140), gallery: (Array.isArray(r.gallery) ? r.gallery : []).filter(isHttps).slice(0, 8), badges: (Array.isArray(r.badges) ? r.badges : d.badges).map((b: unknown) => txt(b, 30)).filter(Boolean).slice(0, 4), deposit_pct: Number.isInteger(Number(r.deposit_pct)) && Number(r.deposit_pct) >= 0 && Number(r.deposit_pct) <= 100 ? Number(r.deposit_pct) : 0 };
+  return { template, accent, layout: d.layout, cta: d.cta, sections, tagline: txt(r.tagline, 90), announcement: txt(r.announcement, 140), gallery: (Array.isArray(r.gallery) ? r.gallery : []).filter(isHttps).slice(0, 8), badges: (Array.isArray(r.badges) ? r.badges : d.badges).map((b: unknown) => txt(b, 30)).filter(Boolean).slice(0, 4), deposit_pct: Number.isInteger(Number(r.deposit_pct)) && Number(r.deposit_pct) >= 0 && Number(r.deposit_pct) <= 100 ? Number(r.deposit_pct) : 0 };
 };
 
 /** المديولات المقترحة لأنشطة المالك (يقدر يغيّرها): الصغير مش محتاج موظفين، والمخزني محتاج مخازن ومشتريات */

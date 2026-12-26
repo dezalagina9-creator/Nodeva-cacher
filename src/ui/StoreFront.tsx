@@ -31,19 +31,23 @@ export default function StoreFront({ d, cfg, prods, svcs, more, busy, onMore, on
   };
   const price = (n: number) => (n > 0 ? fmt(n) : 'حسب المعاينة');
   const Prod = (p: SProd) => {
-    const img = safeImg(p.image_url);
-    if (cfg.layout === 'grid') return (<div key={p.id} className="sf-pc">{img ? <img src={img} alt="" loading="lazy" /> : <span className="sf-ph">{p.name.slice(0, 1)}</span>}<b>{p.name}</b><span><em>{fmt(p.price)}</em><small>/ {p.unit}</small></span></div>);
-    return (<div key={p.id} className="sf-pr">{cfg.template === 'catalog' && !preview && <input type="checkbox" aria-label="ضيف لطلب عرض السعر" checked={!!pickd[p.id]} onChange={(e) => setPickd({ ...pickd, [p.id]: e.target.checked })} />}{img ? <img src={img} alt="" loading="lazy" /> : <span className="sf-ph s">{p.name.slice(0, 1)}</span>}<span className="sf-nm"><b>{p.name}</b><small>{p.category ? p.category + ' · ' : ''}{p.unit}</small></span><span className="sf-pp"><em>{fmt(p.price)}</em>{cfg.template === 'pharma' && wa && !preview && <a href={msg(`السلام عليكم، هل ${p.name} متوفر؟`)} target="_blank" rel="noreferrer">اسأل عن التوفر</a>}</span></div>);
+    const img = safeImg(p.image_url); const isCat = cfg.template === 'catalog' && !preview;
+    return (<div key={p.id} className={`sf-pc${isCat && pickd[p.id] ? ' sel' : ''}`}><div className="sf-pimg">{img ? <img src={img} alt={p.name} loading="lazy" decoding="async" /> : <span className="sf-ph">{p.name.slice(0, 1)}</span>}{isCat && <label className="sf-chk"><input type="checkbox" aria-label="ضيف لطلب عرض السعر" checked={!!pickd[p.id]} onChange={(e) => setPickd({ ...pickd, [p.id]: e.target.checked })} /></label>}</div>
+      <b>{p.name}</b>{p.category && <small className="sf-pcat">{p.category}</small>}
+      <span className="sf-prc"><em>{fmt(p.price)}</em><small>/ {p.unit}</small></span>
+      {!preview && cfg.template === 'resto' && d.code && onOrder && <button type="button" className="sf-add" onClick={() => onOrder(d.code!)}>اطلب</button>}
+      {!preview && cfg.template === 'pharma' && wa && <a className="sf-add" href={msg(`السلام عليكم، هل ${p.name} متوفر؟`)} target="_blank" rel="noreferrer">اسأل عن التوفر</a>}
+      {!preview && (cfg.template === 'boutique' || cfg.template === 'market' || cfg.template === 'showcase') && wa && <a className="sf-add" href={msg(`السلام عليكم، عايز أطلب ${p.name} من ${d.name}`)} target="_blank" rel="noreferrer">اطلب</a>}</div>);
   };
   const block = (s: SectionKey) => {
     if (!cfg.sections[s]) return null;
     switch (s) {
       case 'offer': return cfg.announcement ? <div key={s} className="sf-offer">{cfg.announcement}</div> : null;
       case 'about': return d.description ? <section key={s} className="sf-sec"><h4>{SECTION_LABEL.about}</h4><p>{d.description}</p></section> : null;
-      case 'products': return d.show_catalog && d.category !== 'restaurant' ? (<section key={s} className="sf-sec"><h4>{SECTION_LABEL.products}</h4>
+      case 'products': return d.show_catalog ? (<section key={s} className="sf-sec"><h4>{SECTION_LABEL.products}</h4>
         <input className="sf-search" placeholder={cfg.template === 'pharma' ? 'ابحث عن دواء أو منتج' : 'ابحث بالاسم'} value={q} onChange={(e) => setQ(e.target.value)} />
         {cats.length > 1 && <div className="sf-cats"><button type="button" className={!cat ? 'on' : ''} onClick={() => setCat('')}>الكل</button>{cats.map((c) => <button key={c} type="button" className={cat === c ? 'on' : ''} onClick={() => setCat(c)}>{c}</button>)}</div>}
-        {cfg.layout === 'showroom' ? <Showroom list={shown} wa={wa} name={d.name} preview={!!preview} /> : <div className={cfg.layout === 'grid' ? 'sf-grid' : 'sf-list'}>{shown.map(Prod)}</div>}
+        {cfg.layout === 'showroom' ? <Showroom list={shown} wa={wa} name={d.name} preview={!!preview} /> : <div className="sf-grid">{shown.map(Prod)}</div>}
         {!shown.length && <small>{busy ? 'جاري التحميل…' : 'مفيش منتجات معروضة لسه.'}</small>}
         {more && onMore && <button type="button" disabled={busy} onClick={onMore}>{busy ? '…' : 'عرض المزيد'}</button>}</section>) : null;
       case 'services': return svcs.length || preview ? (<section key={s} className="sf-sec"><h4>{SECTION_LABEL.services}</h4><div className="sf-list">{svcs.map((v) => (<div key={v.id} className="sf-sv"><span className="sf-nm"><b>{v.name}</b>{v.duration_min > 0 && v.duration_min < 1440 && <small>{v.duration_min} دقيقة</small>}</span><span className="sf-pp"><em>{price(v.price)}</em>{!preview && (cfg.cta === 'book' || cfg.template === 'booking') && <button type="button" onClick={() => setBook(v)}>احجز</button>}</span></div>))}{!svcs.length && <small>الخدمات اللي هتضيفها من شاشة الخدمات هتظهر هنا.</small>}</div></section>) : null;

@@ -1,7 +1,8 @@
 import { getPosition, geoError } from './geo';
 import { useEffect, useState, type ReactNode } from 'react';
-import { PUB_CATEGORIES, ACTIVITY_GROUPS, searchActivities, shopCards, fmtKm, normalizeStore, type PubCategory } from '../core';
-import { GI, GROUP_ICON, GROUP_TONE, CAT_ICON2, CAT_TONE } from './icons';
+import { DIR_SECTIONS, searchActivities, fmtKm, normalizeStore, type PubCategory, type DirSection } from '../core';
+import { GI } from './icons';
+import { pushBack, hasBack as navHas, goBack } from './nav';
 import StoreFront, { type SProd, type SSvc } from './StoreFront';
 import { db } from './cloud';
 import { useLang } from './i18n';
@@ -14,38 +15,42 @@ const getRadius = (): number | null => { try { const v = localStorage.getItem(RA
 const saveRadius = (r: number | null) => { try { localStorage.setItem(RADIUS_KEY, r == null ? 'all' : String(r)); } catch { /* ignore */ } };
 interface Sel { acts: string[] | null; q: string; label: string; tone?: string }
 /** تنقّل الدليل بيتحفظ طول الجلسة: لما تدخل صفحة الطلب وترجع تلاقي نفس المتجر مفتوح */
-const NAV: { cat: PubCategory | null; sel: Sel | null; pick: string | null } = { cat: null, sel: null, pick: null };
+const NAV: { cat: string | null; sel: Sel | null; pick: string | null } = { cat: null, sel: null, pick: null };
+const secOfAct = (k: string): DirSection | undefined => DIR_SECTIONS.find((s) => s.subs.some((b) => b.acts.includes(k)));
 let navDir: 'fwd' | 'back' = 'fwd';
 /** دليل الزوّار: بيشتغل من غير حساب. بطاقات الأقسام ← بطاقات أنواع المحلات ← بطاقات الأنشطة بالأقرب ← صفحة المتجر. */
 export default function Discover({ onBack, onOrder, top, notice }: { onBack?: () => void; onOrder: (code: string) => void; top?: ReactNode; notice?: ReactNode }) {
-  const l = useLang(); const [cat, setCatS] = useState<PubCategory | null>(NAV.cat); const [sel, setSelS] = useState<Sel | null>(NAV.sel); const [pick, setPickS] = useState<string | null>(NAV.pick);
-  const setCat = (v: PubCategory | null) => { NAV.cat = v; setCatS(v); }; const setSel = (v: Sel | null) => { NAV.sel = v; setSelS(v); }; const setPick = (v: string | null) => { NAV.pick = v; setPickS(v); };
+  const l = useLang(); const [cat, setCatS] = useState<string | null>(NAV.cat); const [sel, setSelS] = useState<Sel | null>(NAV.sel); const [pick, setPickS] = useState<string | null>(NAV.pick);
+  const setCat = (v: string | null) => { NAV.cat = v; setCatS(v); }; const setSel = (v: Sel | null) => { NAV.sel = v; setSelS(v); }; const setPick = (v: string | null) => { NAV.pick = v; setPickS(v); };
   const [pos, setPos] = useState<{ lat: number; lng: number } | null>(null); const [locMsg, setLocMsg] = useState(''); const [radius, setRadiusS] = useState<number | null>(getRadius()); const [q, setQ] = useState('');
   const setRadius = (r: number | null) => { setRadiusS(r); saveRadius(r); };
   const locate = async () => { setLocMsg(''); try { const x = await getPosition(); setPos({ lat: x.lat, lng: x.lng }); } catch (e) { setLocMsg(geoError(e) + ' هنعرض النتائج من غير ترتيب بالمسافة.'); } };
   useEffect(() => { if (!pos) locate(); }, []);
-  const fwd = <T,>(f: (v: T) => void) => (v: T) => { navDir = 'fwd'; f(v); };
-  const back = () => { navDir = 'back'; if (pick) return setPick(null); if (sel) return setSel(null); if (cat) return setCat(null); NAV.cat = NAV.sel = NAV.pick = null; onBack?.(); };
+  useEffect(() => { const h = () => { setCatS(NAV.cat); setSelS(NAV.sel); setPickS(NAV.pick); }; window.addEventListener('nv-nav', h); return () => window.removeEventListener('nv-nav', h); }, []);
+  const fwd = <T,>(f: (v: T) => void) => (v: T) => { const snap = { ...NAV }; pushBack(() => { Object.assign(NAV, snap); navDir = 'back'; window.dispatchEvent(new Event('nv-nav')); }); navDir = 'fwd'; f(v); };
+  const back = () => { navDir = 'back'; if (navHas()) return goBack(); if (pick) return setPick(null); if (sel) return setSel(null); if (cat) return setCat(null); NAV.cat = NAV.sel = NAV.pick = null; onBack?.(); };
   const hasBack = !!(pick || sel || cat || onBack);
   const ar = l === 'ar'; const hits = q.trim().length >= 2 ? searchActivities(q) : [];
   const search = (
     <div className="dsearch"><span className="si"><GI k="search" size={18} /></span><input type="search" enterKeyHint="search" placeholder={ar ? 'ابحث: محل موبايل، حلاق، قطع غيار، صيدلية…' : 'Search: phone shop, barber, spare parts…'} value={q} onChange={(e) => setQ(e.target.value)} aria-label={ar ? 'بحث' : 'Search'} />
-      {q.trim().length >= 2 && <div className="dres">{hits.map((h) => <button key={h.key} type="button" onClick={() => fwd(setSel)({ acts: [h.key], q: '', label: h[l], tone: GROUP_TONE[h.group] })}><b>{h[l]}</b><small>{ACTIVITY_GROUPS.find((g) => g.key === h.group)?.[l]}</small></button>)}
+      {q.trim().length >= 2 && <div className="dres">{hits.map((h) => <button key={h.key} type="button" onClick={() => fwd(setSel)({ acts: [h.key], q: '', label: h[l], tone: secOfAct(h.key)?.tone })}><b>{h[l]}</b><small>{secOfAct(h.key)?.[l]}</small></button>)}
         <button type="button" className="all" onClick={() => fwd(setSel)({ acts: hits.length ? hits.map((h) => h.key) : null, q: q.trim(), label: q.trim() })}>{ar ? `كل نتائج «${q.trim()}»` : `All results for “${q.trim()}”`}</button></div>}</div>);
   if (pick) return <Detail id={pick} onBack={back} onOrder={onOrder} pos={pos} />;
   if (sel) return <List cat={null} acts={sel.acts} q0={sel.q} title={sel.label} tone={sel.tone} pos={pos} locMsg={locMsg} locate={locate} radius={radius} setRadius={setRadius} onBack={back} onPick={fwd(setPick)} />;
-  if (cat === 'shop') return (<Shell title={ar ? 'المحلات' : 'Shops'} onBack={back}>{search}<RadiusBar radius={radius} setRadius={setRadius} />
-    {shopCards().map((g) => <section key={g.group.key} className="dgrp"><h4><span className="gh" style={{ background: GROUP_TONE[g.group.key] || '#334155' }}><GI k={GROUP_ICON[g.group.key] || 'tag'} size={16} /></span>{g.group[l]}</h4><div className="dcards">{g.acts.map((a) => <button key={a.key} type="button" className="gcard sm" style={{ ['--tone' as any]: GROUP_TONE[g.group.key] || '#334155' }} onClick={() => fwd(setSel)({ acts: [a.key], q: '', label: a[l], tone: GROUP_TONE[g.group.key] })}><span className="gi"><GI k={GROUP_ICON[g.group.key] || 'tag'} size={20} /></span><b>{a[l]}</b></button>)}</div></section>)}</Shell>);
-  if (cat) { const c = PUB_CATEGORIES.find((x) => x.key === cat); return <List cat={cat} acts={null} q0="" title={c ? c[l] : ''} tone={CAT_TONE[cat]} pos={pos} locMsg={locMsg} locate={locate} radius={radius} setRadius={setRadius} onBack={back} onPick={fwd(setPick)} />; }
+  const sec = cat ? DIR_SECTIONS.find((x) => x.key === cat) : undefined;
+  if (sec) return (<Shell title={sec[l]} onBack={back}>{search}<RadiusBar radius={radius} setRadius={setRadius} />
+    <button type="button" className="oall" style={{ ['--tone' as any]: sec.tone }} onClick={() => fwd(setSel)({ acts: sec.subs.flatMap((b) => b.acts), q: '', label: sec[l], tone: sec.tone })}><span className="oi"><GI k={sec.icon} size={22} duo /></span><b>{ar ? `كل ${sec.ar}` : `All ${sec.en}`}</b><span className="arr"><GI k="chevron" size={16} /></span></button>
+    <div className="ogrid">{sec.subs.map((b) => <button key={b.key} type="button" className="ocard" style={{ ['--tone' as any]: sec.tone }} onClick={() => fwd(setSel)({ acts: b.acts, q: '', label: b[l], tone: sec.tone })}><span className="oi"><GI k={b.icon} size={26} duo /></span><b>{b[l]}</b></button>)}</div></Shell>);
   return (<Shell title={ar ? 'إيه اللي بتدور عليه؟' : 'What are you looking for?'} onBack={hasBack ? back : undefined} right={top}>{notice}{search}<RadiusBar radius={radius} setRadius={setRadius} />
-    <div className="dcards cats">{PUB_CATEGORIES.map((c) => <button key={c.key} type="button" className="gcard" style={{ ['--tone' as any]: CAT_TONE[c.key] || '#475569' }} onClick={() => fwd(setCat)(c.key)}><span className="ghost"><GI k={CAT_ICON2[c.key] || 'grid'} size={96} sw={1.5} /></span><span className="gi"><GI k={CAT_ICON2[c.key] || 'grid'} size={26} /></span><b>{c[l]}</b></button>)}</div></Shell>);
+    <div className="ogrid">{DIR_SECTIONS.map((c) => <button key={c.key} type="button" className="ocard" style={{ ['--tone' as any]: c.tone }} onClick={() => fwd(setCat)(c.key)}><span className="oi"><GI k={c.icon} size={28} duo /></span><b>{c[l]}</b><small>{c.subs.slice(0, 3).map((x) => x[l]).join(ar ? '، ' : ', ')}…</small></button>)}</div></Shell>);
 }
 function RadiusBar({ radius, setRadius }: { radius: number | null; setRadius: (r: number | null) => void }) {
   const l = useLang(); return (<div className="row rad"><small>{l === 'ar' ? 'المحيط حواليك:' : 'Within:'}</small>{[1, 3, 5, 10, 25].map((k) => <button key={k} type="button" className={radius === k ? 'on' : ''} onClick={() => setRadius(k)}>{k} {l === 'ar' ? 'كم' : 'km'}</button>)}<button type="button" className={radius == null ? 'on' : ''} onClick={() => setRadius(null)}>{l === 'ar' ? 'الكل' : 'All'}</button></div>);
 }
 function Shell({ title, onBack, right, children }: { title: string; onBack?: () => void; right?: ReactNode; children: ReactNode }) {
   const dir = navDir; useEffect(() => { navDir = 'fwd'; }, []);
-  return (<div className="login"><div className="box wide" key={title} data-nav={dir}><div className="dhead">{onBack && <button type="button" className="dback" onClick={onBack} aria-label="رجوع"><GI k="chevron" size={20} /></button>}<h3>{title}</h3>{right && <div className="dright">{right}</div>}</div>{children}</div></div>);
+  useEffect(() => { window.scrollTo(0, 0); }, [title]);
+  return (<div className="dpage"><div className="dbox" key={title} data-nav={dir}><div className="dhead">{onBack && <button type="button" className="dback" onClick={onBack} aria-label="رجوع"><GI k="chevron" size={20} /></button>}<h3>{title}</h3>{right && <div className="dright">{right}</div>}</div>{children}</div></div>);
 }
 function List({ cat, acts, q0, title, tone, pos, locMsg, locate, radius, setRadius, onBack, onPick }: { cat: PubCategory | null; acts: string[] | null; q0: string; title: string; tone?: string; pos: { lat: number; lng: number } | null; locMsg: string; locate: () => void; radius: number | null; setRadius: (r: number | null) => void; onBack: () => void; onPick: (id: string) => void }) {
   const ar = useLang() === 'ar'; const [rows, setRows] = useState<Item[]>([]); const [q, setQ] = useState(q0); const [more, setMore] = useState(false); const [busy, setBusy] = useState(true); const [err, setErr] = useState(''); const [onlyDeliver, setOnlyDeliver] = useState(false);
@@ -68,7 +73,7 @@ function List({ cat, acts, q0, title, tone, pos, locMsg, locate, radius, setRadi
 function Detail({ id, onBack, onOrder, pos }: { id: string; onBack: () => void; onOrder: (code: string) => void; pos: { lat: number; lng: number } | null }) {
   const [p, setP] = useState<Prof | null | undefined>(undefined); const [prods, setProds] = useState<SProd[]>([]); const [svcs, setSvcs] = useState<SSvc[]>([]); const [more, setMore] = useState(false); const [busy, setBusy] = useState(false);
   const loadP = async (off: number) => { setBusy(true); const { data } = await db().rpc('pub_catalog', { p_id: id, p_limit: 30, p_offset: off }); setBusy(false); const d = (data as SProd[]) || []; setProds((x) => (off ? [...x, ...d] : d)); setMore(d.length === 30); };
-  useEffect(() => { db().rpc('pub_profile', { p_id: id }).then(({ data }) => { setP((data as Prof) || null); if ((data as Prof)?.show_catalog && (data as Prof).category !== 'restaurant') loadP(0); }); db().rpc('pub_services', { p_id: id }).then(({ data }) => setSvcs((data as SSvc[]) || [])); }, [id]);
+  useEffect(() => { db().rpc('pub_profile', { p_id: id }).then(({ data }) => { setP((data as Prof) || null); if ((data as Prof)?.show_catalog) loadP(0); }); db().rpc('pub_services', { p_id: id }).then(({ data }) => setSvcs((data as SSvc[]) || [])); }, [id]);
   if (p === undefined) return <Shell title="…" onBack={onBack}><div className="skel"><i /><i /></div></Shell>;
   if (!p) return <Shell title="مش متاح" onBack={onBack}><div className="msg">النشاط ده مش متاح دلوقتي.</div></Shell>;
   const cfg = normalizeStore(p.store, p.activities || []);

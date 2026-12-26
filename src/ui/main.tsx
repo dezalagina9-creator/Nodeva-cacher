@@ -1,4 +1,5 @@
 import { StrictMode, lazy, Suspense, useEffect, useState } from 'react';
+import { pushBack, goBack, clearBack } from './nav';
 import { createRoot } from 'react-dom/client';
 import { parseGuestCode, subBanner, allowedScreens, screensForBusiness, MODULES } from '../core';
 import { loadCfg, saveCfg, clearCfg, resetClient, db, isBaked } from './cloud';
@@ -67,6 +68,7 @@ function LogoutBtn({ onOut, cls }: { onOut: () => void; cls?: string }) {
 function App() {
   const t = useT(); useLang();
   const [cfg, setCfg] = useState(!!loadCfg()); const [ctx, setCtx] = useState<Ctx | null>(null); const [tab, setTab] = useState(''); const [boot, setBoot] = useState(true); const [splash, setSplash] = useState(() => { try { return sessionStorage.getItem('nv_splash') !== '1'; } catch { return true; } }); const [guest, setGuest] = useState<Guest | null>(null); const [gScan, setGScan] = useState(false); const [noInv, setNoInv] = useState(false); const [view, setView] = useState<'login' | 'delivery'>('login'); const [dcode, setDcode] = useState<string | null>(null); const [visit, setVisit] = useState(false); const [work, setWork] = useState(false);
+  const openOrder = (c: string) => { pushBack(() => setDcode(null)); setDcode(c); };
   useEffect(() => { (async () => { try { if (cfg && navigator.onLine) { const { data } = await db().auth.getSession(); if (data.session?.user.email) setCtx(await loadContext(data.session.user.email)); } } catch (e: any) { if (e?.message === 'NO_INVITE') setNoInv(true); } setBoot(false); })(); }, [cfg]);
   useEffect(() => listenNativeAuth(async () => { const { data } = await db().auth.getSession(); if (data.session?.user.email) setCtx(await loadContext(data.session.user.email)); }), []);
   useEffect(() => { if (!ctx) setWork(false); }, [ctx]);
@@ -80,22 +82,22 @@ function App() {
   useEffect(() => { if (ctx && !allTabs.find((x) => x[0] === tab)) setTab(allTabs[0]?.[0] || ''); }, [ctx]);
   if (splash) return <Splash onDone={() => { try { sessionStorage.setItem('nv_splash', '1'); } catch { /* بدون تخزين */ } setSplash(false); }} />;
   if (boot) return <div className="splash plain"><Mark size={96} /></div>;
-  if (visit && !dcode && !ctx) return <Discover onBack={() => setVisit(false)} onOrder={setDcode} />;
-  if (noInv && !dcode) return <Discover onOrder={setDcode} notice={<NoInvite />} top={<><LangBtn cls="" /><LogoutBtn onOut={async () => { await signOut(); setNoInv(false); }} /></>} />;
+  if (visit && !dcode && !ctx) return <Discover onBack={() => setVisit(false)} onOrder={openOrder} />;
+  if (noInv && !dcode) return <Discover onOrder={openOrder} notice={<NoInvite />} top={<><LangBtn cls="" /><LogoutBtn onOut={async () => { await signOut(); setNoInv(false); }} /></>} />;
   if (!cfg) return <Setup done={() => setCfg(true)} />; if (boot) return <div className="card">{t('جاري التحميل…')}</div>;
-  if (dcode) return <Suspense fallback={<div className="card">{t('جاري التحميل…')}</div>}><CustomerApp code={dcode} table={null} onExit={() => setDcode(null)} /></Suspense>;
+  if (dcode) return <Suspense fallback={<div className="card">{t('جاري التحميل…')}</div>}><CustomerApp code={dcode} table={null} onExit={() => goBack(() => setDcode(null))} /></Suspense>;
   if (!ctx && view === 'delivery') return <DeliveryEntry onPick={setDcode} onBack={() => setView('login')} />;
-  if (ctx && !work && !ctx.offline && ctx.profile.role !== 'super_admin' && !ctx.needsActivity) return <Discover onOrder={setDcode} top={<><button type="button" className="pay" onClick={() => setWork(true)}>{t('شغلي')}</button><LangBtn cls="" /><LogoutBtn onOut={async () => { await signOut(); setCtx(null); }} /></>} />;
-  if (ctx && ctx.needsActivity && !ctx.offline) return <Activity name={ctx.profile.full_name || ''} onDone={async () => setCtx(await loadContext(ctx.email))} onOut={async () => { await signOut(); setCtx(null); }} />;
+  if (ctx && !work && !ctx.offline && ctx.profile.role !== 'super_admin' && !ctx.needsActivity) return <Discover onOrder={openOrder} top={<><button type="button" className="pay" onClick={() => { pushBack(() => setWork(false)); setWork(true); }}>{t('شغلي')}</button><LangBtn cls="" /><LogoutBtn onOut={async () => { await signOut(); clearBack(); setCtx(null); }} /></>} />;
+  if (ctx && ctx.needsActivity && !ctx.offline) return <Activity name={ctx.profile.full_name || ''} onDone={async () => setCtx(await loadContext(ctx.email))} onOut={async () => { await signOut(); clearBack(); setCtx(null); }} />;
   if (guest) return <Suspense fallback={<div className="card">{t('جاري التحميل…')}</div>}><CustomerApp code={guest.code} table={guest.table} startedMs={guest.at} onExit={() => setGuest(null)} /></Suspense>;
   if (!ctx && gScan) return <GuestEntry onGuest={(g) => { setGuest(g); setGScan(false); }} onBack={() => setGScan(false)} />;
-  if (!ctx) return <Login onVisit={() => setVisit(true)} onNoInvite={() => setNoInv(true)} onCtx={setCtx} reset={() => { clearCfg(); resetClient(); setCfg(false); }} />;
+  if (!ctx) return <Login onVisit={() => { pushBack(() => setVisit(false)); setVisit(true); }} onNoInvite={() => setNoInv(true)} onCtx={setCtx} reset={() => { clearCfg(); resetClient(); setCfg(false); }} />;
   return (<div className="app">
     {ctx.sub?.clock && <div className="msg" style={{ margin: 8 }}>{t('ساعة الجهاز اتغيّرت لورا. اظبط التاريخ والوقت وادخل أونلاين مرة عشان التطبيق يكمّل.')}</div>}{ctx.sub && !blocked && role !== 'super_admin' && (() => { const b = subBanner(ctx.sub!.state, ctx.sub!.days_left); return b === 'none' ? null : <div className="msg" style={{ margin: 8, cursor: 'pointer' }} onClick={() => setTab('account')}>{b === 'trial' ? `تجربة مجانية: باقي ${ctx.sub!.days_left} يوم` : b === 'trial_warn' ? `التجربة قربت تخلص (باقي ${ctx.sub!.days_left} يوم). دوس هنا للاشتراك.` : `الاشتراك هيخلص بعد ${ctx.sub!.days_left} يوم. دوس هنا للتجديد.`}</div>; })()}
     {!blocked && !ctx.offline && allowed.includes('pur_orders') && <LowStockAlert tid={ctx.profile.tenant_id!} onOpen={() => setTab('pur_orders')} />}
     {tab === 'account' && <Account ctx={ctx} onRefresh={async () => setCtx(await loadContext(ctx.email))} onDeleted={() => { setCtx(null); setTab(''); }} />}{tab === 'ct_projects' && <Projects ctx={ctx} />}
     {tab === 'pos' && <Pos ctx={ctx} />}{tab === 'invoices' && <Invoices />}{tab === 'rep_sales' && <Reports ctx={ctx} allowed={allowed} />}{tab === 'products' && <Products ctx={ctx} />}{tab === 'parties' && <Parties ctx={ctx} />}{tab === 'owner_settings' && <OwnerSettings ctx={ctx} />}{tab === 'pay_settings' && <PaymentSettings ctx={ctx} />}{tab === 'debts' && <Debts ctx={ctx} />}{tab === 'public_profile' && <PublicProfile ctx={ctx} />}{tab === 'store_designer' && <Suspense fallback={<div className="card">{t('جاري التحميل…')}</div>}><StoreDesigner ctx={ctx} /></Suspense>}{tab.startsWith('svc_') && <Services ctx={ctx} screen={tab as any} />}{tab === 'stock' && <StockView ctx={ctx} />}{tab === 'stocktake' && <Stocktake ctx={ctx} />}{tab === 'dashboard' && <Dashboard ctx={ctx} />}{tab === 'devices' && <Devices ctx={ctx} />}{!blocked && !ctx.offline && ctx.profile.tenant_id && <DeviceAlerts tid={ctx.profile.tenant_id} />}{tab === 'warehouses' && <Warehouses ctx={ctx} />}{tab === 'pur_orders' && <Purchasing ctx={ctx} />}{tab === 'barcode_print' && <BarcodePrint ctx={ctx} />}{tab.startsWith('hr_') && <Hr ctx={ctx} screen={tab as any} />}{tab === 'hardware' && <Hardware />}{tab === 'admin' && <Admin />}
-    {tab.startsWith('rs_') && <Suspense fallback={<div className="card">{t('جاري التحميل…')}</div>}><Restaurant ctx={ctx} screen={tab as any} /></Suspense>}{!tabs.length && <div className="card">{t('دورك مفيش له شاشات.')}</div>}<AppShell name={ctx.profile.full_name || ''} sub={ctx.email} tabs={allTabs} tab={tab} setTab={setTab} extra={<><button type="button" onClick={() => setWork(false)}>{t('الدليل')}</button><LangBtn /><LogoutBtn onOut={async () => { await signOut(); setCtx(null); setWork(false); }} /></>} /></div>);
+    {tab.startsWith('rs_') && <Suspense fallback={<div className="card">{t('جاري التحميل…')}</div>}><Restaurant ctx={ctx} screen={tab as any} /></Suspense>}{!tabs.length && <div className="card">{t('دورك مفيش له شاشات.')}</div>}<AppShell name={ctx.profile.full_name || ''} sub={ctx.email} tabs={allTabs} tab={tab} setTab={setTab} extra={<><button type="button" onClick={() => { pushBack(() => setWork(true)); setWork(false); }}>{t('الدليل')}</button><LangBtn /><LogoutBtn onOut={async () => { await signOut(); setCtx(null); setWork(false); }} /></>} /></div>);
 }
 startAutoTranslate();
 createRoot(document.getElementById('root')!).render(<StrictMode><App /></StrictMode>);

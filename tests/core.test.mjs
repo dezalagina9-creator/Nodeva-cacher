@@ -286,7 +286,7 @@ test('إعدادات المتجر: تنظيف المدخلات الخطرة', ()
   assert.equal(s.template, 'booking'); assert.match(s.accent, /^#[0-9a-f]{6}$/i); assert.deepEqual(s.gallery, ['https://ok.com/a.jpg']);
   assert.equal(s.tagline.length, 90); assert.equal(s.sections.map, false); assert.equal(s.badges.length, 4);
   assert.equal(C.normalizeStore(null, ['pharmacy']).template, 'pharma');
-  assert.equal(C.normalizeStore({ template: 'market' }, ['clinic']).sections.services, false);
+  assert.equal(C.normalizeStore({ template: 'market', layout: 'list', cta: 'call' }, ['clinic']).template, 'booking'); // الشكل أوتوماتيك من النشاط
 });
 
 test('المديولات الاختيارية: تخفي الشاشات المقفولة وتسيب الأساسيات', () => {
@@ -325,4 +325,11 @@ test('معرض موبيليا: بحث + ملف نشاط خاص', () => {
   assert.equal(C.profileFor('furniture_showroom').archetype, 'furnshow');
   assert.ok(C.profileFor('kitchen_showroom').categories.includes('دريسنج روم'));
   assert.equal(C.bookingForm(['furniture_showroom']).mode, 'showroom');
+});
+
+test('الدليل: كل نشاط في بطاقة فرعية واحدة بالظبط', () => {
+  const seen = new Map();
+  for (const s of C.DIR_SECTIONS) for (const b of s.subs) for (const k of b.acts) seen.set(k, (seen.get(k) || 0) + 1);
+  for (const a of C.ACTIVITIES) assert.equal(seen.get(a.key), 1, 'نشاط ' + a.key + ' عدده ' + seen.get(a.key));
+  for (const k of seen.keys()) assert.ok(C.ACTIVITIES.some((a) => a.key === k), 'مفتاح مجهول ' + k);
 });

@@ -6,7 +6,7 @@ export const uploadImage = async (file: File, tenantId: string, folder: string, 
   const bmp = await createImageBitmap(file); const k = Math.min(1, max / Math.max(bmp.width, bmp.height));
   const cv = document.createElement('canvas'); cv.width = Math.round(bmp.width * k); cv.height = Math.round(bmp.height * k);
   const g = cv.getContext('2d'); if (!g) throw new Error('الجهاز مش بيدعم معالجة الصور'); g.drawImage(bmp, 0, 0, cv.width, cv.height); bmp.close?.();
-  const blob: Blob = await new Promise((res, rej) => cv.toBlob((b) => (b ? res(b) : rej(new Error('تعذّر تجهيز الصورة'))), 'image/jpeg', 0.82));
+  const blob: Blob = await new Promise((res, rej) => cv.toBlob((b) => (b ? res(b) : rej(new Error('تعذّر تجهيز الصورة'))), 'image/jpeg', max <= 720 ? 0.7 : 0.8));
   const path = `${tenantId}/${folder}/${crypto.randomUUID()}.jpg`;
   const { error } = await db().storage.from('store-media').upload(path, blob, { contentType: 'image/jpeg', upsert: false });
   if (error) throw new Error(error.message.includes('row-level') ? 'مفيش صلاحية رفع (لصاحب الحساب الرئيسي بس)' : error.message);
